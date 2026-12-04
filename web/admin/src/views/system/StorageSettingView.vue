@@ -61,6 +61,23 @@ function fill(s: StorageSetting) {
   })
 }
 
+/**
+ * 切换云厂商：两家的存储空间、地域、密钥互不通用。切到已保存的那家就带回保存的值，
+ * 切到另一家就清空这几项重新填（路径前缀两家通用，保留）。
+ */
+function onDriverChange(driver: StorageSettingForm['driver']) {
+  const saved = setting.value?.driver === driver ? setting.value : null
+  Object.assign(form, {
+    bucket: saved?.bucket ?? '',
+    region: saved?.region ?? '',
+    access_key_id: saved?.access_key_id ?? '',
+    access_key_secret: '',
+    domain: saved?.domain ?? '',
+  })
+  testResult.value = null
+  formRef.value?.clearValidate()
+}
+
 async function load() {
   loading.value = true
   try {
@@ -114,7 +131,7 @@ onMounted(load)
 
     <el-form ref="formRef" :model="form" :rules="rules" label-width="140px" class="form" :disabled="!canManage">
       <el-form-item label="云存储">
-        <el-radio-group v-model="form.driver">
+        <el-radio-group v-model="form.driver" @change="(v) => onDriverChange(v as StorageSettingForm['driver'])">
           <el-radio-button value="aliyun_oss">阿里云 OSS</el-radio-button>
           <el-radio-button value="tencent_cos">腾讯云 COS</el-radio-button>
         </el-radio-group>
