@@ -71,9 +71,7 @@ class MovieQueryService extends AbstractService
 
     public function assertSubscribed(Merchant $merchant): void
     {
-        if (! $this->subscriptionService->isSubscribed((int) $merchant->id, self::BUSINESS_LINE)) {
-            throw new OpenApiException(ErrorCode::BusinessNotSubscribed);
-        }
+        $this->subscriptionService->assertUsable((int) $merchant->id, self::BUSINESS_LINE);
     }
 
     public function supplier(): Supplier

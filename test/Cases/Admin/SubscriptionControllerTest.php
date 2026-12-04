@@ -81,6 +81,46 @@ class SubscriptionControllerTest extends HttpTestCase
         $this->assertSame(2, AdminOperationLog::where('admin_user_id', $admin->id)->count());
     }
 
+    public function testSuspendAndResumeBusinessLine()
+    {
+        $approved = $this->createSubscription('approved');
+        $pending = $this->createSubscription('pending');
+        $viewer = $this->loginAs($this->createAdminWithPermissions(['subscription.view', 'merchant.view']));
+        $admin = $this->createAdminWithPermissions(['subscription.view', 'subscription.review', 'merchant.view']);
+        $token = $this->loginAs($admin);
+
+        $this->assertSame(403, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/suspend", $viewer)->getStatusCode());
+        $this->assertSame(409, $this->jsonRequest('POST', "/admin/subscriptions/{$pending->id}/suspend", $token)->getStatusCode(), '没开通的不能停用');
+        $this->assertSame(409, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/resume", $token)->getStatusCode(), '没停用的不能恢复');
+        $this->assertSame(422, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/suspend", $token, ['reason' => str_repeat('长', 256)])->getStatusCode());
+        $this->assertSame(404, $this->jsonRequest('POST', '/admin/subscriptions/999999999/suspend', $token)->getStatusCode());
+
+        $this->assertSame(200, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/suspend", $token, ['reason' => ' 投诉较多，先暂停 '])->getStatusCode());
+        $approved->refresh();
+        $this->assertSame('suspended', $approved->status);
+        $this->assertSame('投诉较多，先暂停', $approved->suspend_reason);
+        $this->assertSame($admin->id, $approved->suspended_by);
+        $this->assertNotNull($approved->suspended_at);
+
+        // 商户详情、审核列表都能看到停用状态和原因
+        $detail = $this->body($this->jsonRequest('GET', '/admin/merchants/' . $approved->merchant_id, $token));
+        $row = array_column($detail['subscriptions'], null, 'business_line')['recharge'];
+        $this->assertSame(['id' => $approved->id, 'status' => 'suspended', 'suspend_reason' => '投诉较多，先暂停'], ['id' => $row['id'], 'status' => $row['status'], 'suspend_reason' => $row['suspend_reason']]);
+        $list = $this->body($this->jsonRequest('GET', '/admin/subscriptions?status=suspended&merchant_id=' . $approved->merchant_id, $token));
+        $this->assertSame([$approved->id], array_column($list['data'], 'id'));
+
+        $this->assertSame(200, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/resume", $token)->getStatusCode());
+        $approved->refresh();
+        $this->assertSame('approved', $approved->status);
+        $this->assertNull($approved->suspend_reason);
+        $this->assertNull($approved->suspended_at);
+        $this->assertSame(2, AdminOperationLog::where('admin_user_id', $admin->id)->count());
+
+        // 不填原因也能停用
+        $this->assertSame(200, $this->jsonRequest('POST', "/admin/subscriptions/{$approved->id}/suspend", $token)->getStatusCode());
+        $this->assertNull($approved->refresh()->suspend_reason);
+    }
+
     public function testMerchantDetailShowsSubscriptions()
     {
         $subscription = $this->createSubscription('approved');

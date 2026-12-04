@@ -342,14 +342,17 @@ erDiagram
 | id | bigint unsigned | 是 | 主键 |
 | merchant_id | bigint unsigned | 是 | 外键 `merchants.id` |
 | business_line | varchar(16) | 是 | 同上 |
-| status | varchar(16) | 是 | `pending` 待审核 / `approved` 已通过 / `rejected` 已驳回 |
+| status | varchar(16) | 是 | `pending` 待审核 / `approved` 已通过 / `rejected` 已驳回 / `suspended` 已停用（平台在商户详情里临时停用，恢复后回到 `approved`） |
 | applied_at | datetime | 是 | 申请时间 |
 | reviewed_by | bigint unsigned | 否 | 外键 `admin_users.id` |
 | reviewed_at | datetime | 否 | |
 | reject_reason | varchar(255) | 否 | |
+| suspend_reason | varchar(255) | 否 | 停用原因，选填，商户可见 |
+| suspended_by | bigint unsigned | 否 | 停用操作人 `admin_users.id` |
+| suspended_at | datetime | 否 | 停用时间 |
 | created_at / updated_at | datetime | 是 | |
 
-索引：`(merchant_id, business_line)` 唯一（同一业务线不重复申请，驳回后允许更新这一条重新提交）。开放 API 下单前校验 `status = approved`。
+索引：`(merchant_id, business_line)` 唯一（同一业务线不重复申请，驳回后允许更新这一条重新提交）。开放 API 查商品、查价、下单前校验 `status = approved`：没开通返回 `42007`，已停用返回 `42014`。
 
 #### `merchant_rate_limits`
 

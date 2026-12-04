@@ -80,9 +80,7 @@ class ExpressQuoteService extends AbstractService
      */
     public function quote(Merchant $merchant, array $params): array
     {
-        if (! $this->subscriptionService->isSubscribed((int) $merchant->id, self::BUSINESS_LINE)) {
-            throw new OpenApiException(ErrorCode::BusinessNotSubscribed);
-        }
+        $this->subscriptionService->assertUsable((int) $merchant->id, self::BUSINESS_LINE);
 
         $request = $this->validate($params);
 

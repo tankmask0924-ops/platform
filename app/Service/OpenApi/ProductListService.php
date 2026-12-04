@@ -13,7 +13,6 @@ declare(strict_types=1);
 namespace App\Service\OpenApi;
 
 use App\Dao\ProductDao;
-use App\Exception\OpenApiException;
 use App\Model\Merchant;
 use App\OpenApi\ErrorCode;
 use App\Service\AbstractService;
@@ -62,9 +61,7 @@ class ProductListService extends AbstractService
      */
     public function list(Merchant $merchant, string $businessLine): array
     {
-        if (! $this->subscriptionService->isSubscribed((int) $merchant->id, $businessLine)) {
-            throw new OpenApiException(ErrorCode::BusinessNotSubscribed);
-        }
+        $this->subscriptionService->assertUsable((int) $merchant->id, $businessLine);
 
         $products = $this->productDao->listOnShelfByBusinessLine($businessLine);
         $categoryFields = $this->categoryLookup->fieldsByProduct($products);

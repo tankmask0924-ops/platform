@@ -30,7 +30,9 @@ use Hyperf\HttpMessage\Exception\HttpException;
  */
 class SubscriptionAdminService extends AbstractService
 {
-    private const STATUSES = ['pending', 'approved', 'rejected'];
+    private const STATUSES = ['pending', 'approved', 'rejected', 'suspended'];
+
+    private const REASON_MAX_LENGTH = 255;
 
     private const MAX_PER_PAGE = 100;
 
@@ -98,6 +100,8 @@ class SubscriptionAdminService extends AbstractService
                     'applied_at' => $row->applied_at?->toDateTimeString(),
                     'reviewed_by' => $row->reviewed_by,
                     'reviewed_at' => $row->reviewed_at?->toDateTimeString(),
+                    'suspend_reason' => $row->suspend_reason,
+                    'suspended_at' => $row->suspended_at?->toDateTimeString(),
                 ];
             })->values()->all(),
             'total' => $this->subscriptionDao->countFiltered($filters),
@@ -136,6 +140,63 @@ class SubscriptionAdminService extends AbstractService
                 'reject_reason' => $reason,
             ])->save();
         });
+    }
+
+    /**
+     * 临时停用商户已开通的业务线（商户详情里的开关）：之后查商品、查价、下新单都返回 42014，
+     * 已经在处理的订单（回调、查单、退款）照常走完。原因选填，商户后台能看到。
+     */
+    public function suspend(int $id, mixed $reason, int $adminId): void
+    {
+        $reason = is_string($reason) ? trim($reason) : '';
+        if (mb_strlen($reason) > self::REASON_MAX_LENGTH) {
+            throw new HttpException(422, '停用原因不能超过 ' . self::REASON_MAX_LENGTH . ' 个字符');
+        }
+
+        Db::transaction(function () use ($id, $reason, $adminId) {
+            $subscription = $this->lockOrFail($id);
+            if ($subscription->status !== MerchantBusinessSubscription::STATUS_APPROVED) {
+                throw new HttpException(409, '只有已开通的业务线才能停用');
+            }
+            $subscription->fill([
+                'status' => MerchantBusinessSubscription::STATUS_SUSPENDED,
+                'suspend_reason' => $reason === '' ? null : $reason,
+                'suspended_by' => $adminId,
+                'suspended_at' => Carbon::now(),
+            ])->save();
+        });
+    }
+
+    /**
+     * 恢复被停用的业务线，回到已开通。
+     */
+    public function resume(int $id): void
+    {
+        Db::transaction(function () use ($id) {
+            $subscription = $this->lockOrFail($id);
+            if ($subscription->status !== MerchantBusinessSubscription::STATUS_SUSPENDED) {
+                throw new HttpException(409, '这条业务线没有被停用');
+            }
+            $subscription->fill([
+                'status' => MerchantBusinessSubscription::STATUS_APPROVED,
+                'suspend_reason' => null,
+                'suspended_by' => null,
+                'suspended_at' => null,
+            ])->save();
+        });
+    }
+
+    /**
+     * 调用方必须已经在事务里。
+     */
+    private function lockOrFail(int $id): MerchantBusinessSubscription
+    {
+        $subscription = $this->subscriptionDao->lockForUpdate($id);
+        if ($subscription === null) {
+            throw new HttpException(404, '业务线开通记录不存在');
+        }
+
+        return $subscription;
     }
 
     /**

@@ -158,6 +158,25 @@ class ProductControllerTest extends HttpTestCase
         $this->assertNull($body['data']);
     }
 
+    public function testSuspendedBusinessLineGetsSuspendedError()
+    {
+        $secret = 'plain-secret-' . uniqid('', true);
+        $merchant = $this->createMerchant($secret, null);
+        MerchantBusinessSubscription::where('merchant_id', $merchant->id)->where('business_line', 'recharge')->update(['status' => 'suspended']);
+
+        $body = json_decode((string) $this->client->request('GET', '/open-api/products', [
+            'query' => $this->signedParams($merchant->app_key, $secret, ['business_line' => 'recharge']),
+        ])->getBody(), true);
+        $this->assertSame(42014, $body['code']);
+        $this->assertNull($body['data']);
+
+        // 只停了话费，卡券照常
+        $card = json_decode((string) $this->client->request('GET', '/open-api/products', [
+            'query' => $this->signedParams($merchant->app_key, $secret, ['business_line' => 'card']),
+        ])->getBody(), true);
+        $this->assertSame(0, $card['code']);
+    }
+
     /**
      * 卡券商品列表（二期）。`card_type` 是这条业务线的关键字段：direct 下单必须传
      * recharge_account，card_secret 必须不传（见 CardOrderPlacementService），

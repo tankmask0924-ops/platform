@@ -119,9 +119,7 @@ abstract class AbstractOrderPlacementService extends AbstractService
      */
     protected function assertBusinessSubscribed(Merchant $merchant): void
     {
-        if (! $this->subscriptionService->isSubscribed((int) $merchant->id, $this->businessLine())) {
-            throw new OpenApiException(ErrorCode::BusinessNotSubscribed);
-        }
+        $this->subscriptionService->assertUsable((int) $merchant->id, $this->businessLine());
     }
 
     /**

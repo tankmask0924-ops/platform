@@ -175,6 +175,8 @@ export const operationActionLabels: LabelMap = {
   reject_workorder: { label: '驳回快递工单' },
   submit_supplier_aftersale: { label: '提交卡速售售后' },
   reject_dispute: { label: '驳回争议' },
+  suspend: { label: '停用业务线' },
+  resume: { label: '恢复业务线' },
   confirm_dispute: { label: '确认未到账并退款' },
   create_admin_user: { label: '新建管理员' },
   update_admin_user: { label: '修改管理员' },

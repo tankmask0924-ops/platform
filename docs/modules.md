@@ -1175,6 +1175,13 @@ Product\RebateCalculator` 对 `business_line = 'card'` 未经改动即可正确�
   后台「卡券分类」页左边分类、右边选中分类下的品牌；新建卡券商品时品牌下拉按分类分组。会员等级、时长是商品本身的区别，不做成分类。测试 `CardCategoryControllerTest`。
 - 测试：`ProductMappingControllerTest::testParamMappingFollowsGoodsTemplateAndUnusableGoodsAreRejected`、`ProductMappingDetailRefreshTest`、`SupplierRouterTest::testMappingWhoseGoodsNeedsMoreThanOneIsNotEligible`、`ProductSyncServiceTest::testSaleRestrictionsAreCopiedToMappings`、`KasushouDriverTest`、`CardBrandControllerTest`、`ProductControllerTest::testCardBrandIsRequiredValidatedAndReturned`。
 
+**按商户停用业务线**（2026-12-04）：
+- `merchant_business_subscriptions.status` 多一个 `suspended`（已停用），加 `suspend_reason` / `suspended_by` / `suspended_at`。
+  后台 `POST /admin/subscriptions/{id}/suspend`（原因选填）、`POST /admin/subscriptions/{id}/resume`，权限沿用 `subscription.review`，操作日志自动记（动作 `suspend` / `resume`）。只有已开通的能停用、只有已停用的能恢复。
+- 开放 API 查商品、快递查价、电影查询、各业务线下单统一走 `SubscriptionService::assertUsable()`：没开通 `42007`，已停用新错误码 `42014`（`ErrorCode::BusinessSuspended`）。在途订单的回调、查单、退款不受影响。商户停用期间不能自己重新申请（409）。
+- 前端：后台商户详情「业务线」每条已开通 / 已停用的业务线后面一个开关（关掉时填原因，悬停已停用标签看时间和原因）；服务开通审核列表加「已停用」筛选和原因；商户后台「服务开通」显示已停用和原因。
+- 测试：`Admin\SubscriptionControllerTest::testSuspendAndResumeBusinessLine`、`Merchant\SubscriptionControllerTest`、`OpenApi\ProductControllerTest::testSuspendedBusinessLineGetsSuspendedError`、`RechargeOrderPlacementServiceTest::testSuspendedBusinessLineIsRejectedWithSuspendedError`。
+
 **话费商品分类**（2026-12-04）：
 - 新表 `recharge_categories`（只有一级），`products.category_id` 存话费商品的分类；卡券的分类仍由品牌带出，这一列为空。
   后台 `GET/POST /admin/recharge-categories`、`PUT/DELETE /admin/recharge-categories/{id}`（权限 `product.view` / `product.manage`），页面 `views/product/RechargeCategoryView.vue`，菜单「话费分类」`/products/recharge-categories`。

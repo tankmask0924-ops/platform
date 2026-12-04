@@ -28,6 +28,14 @@ class MerchantBusinessSubscriptionDao extends AbstractDao
         return $this->newQuery()->where('merchant_id', $merchantId)->get();
     }
 
+    public function findByMerchantAndLine(int $merchantId, string $businessLine): ?MerchantBusinessSubscription
+    {
+        return $this->newQuery()
+            ->where('merchant_id', $merchantId)
+            ->where('business_line', $businessLine)
+            ->first();
+    }
+
     public function isApproved(int $merchantId, string $businessLine): bool
     {
         return $this->newQuery()

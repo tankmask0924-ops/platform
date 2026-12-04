@@ -77,6 +77,15 @@ class SubscriptionControllerTest extends HttpTestCase
         $admin->approve($subscription->id, 1);
         $this->assertSame('approved', $this->statusOf($this->list($token), 'recharge'));
         $this->assertSame(409, $this->apply($token, 'recharge')->getStatusCode());
+
+        // 平台停用后商户看到停用状态和原因，不能自己重新申请
+        $admin->suspend($subscription->id, '投诉较多', 1);
+        $row = $this->list($token)[0];
+        $this->assertSame(['suspended', '投诉较多'], [$row['status'], $row['suspend_reason']]);
+        $response = $this->apply($token, 'recharge');
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertStringContainsString('联系平台', (string) $response->getBody());
+        $this->assertSame('suspended', $subscription->refresh()->status);
     }
 
     public function testCannotApplyForUnopenedLineOrBeforeQualificationApproved()

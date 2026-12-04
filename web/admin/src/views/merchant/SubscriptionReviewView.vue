@@ -70,6 +70,7 @@ onMounted(list.load)
           <el-radio-button value="pending">待审核</el-radio-button>
           <el-radio-button value="approved">已开通</el-radio-button>
           <el-radio-button value="rejected">已驳回</el-radio-button>
+          <el-radio-button value="suspended">已停用</el-radio-button>
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
       </el-form-item>
@@ -103,8 +104,8 @@ onMounted(list.load)
       <el-table-column label="状态" width="90">
         <template #default="{ row }"><StatusTag :map="subscriptionStatusLabels" :value="row.status" /></template>
       </el-table-column>
-      <el-table-column label="驳回原因" min-width="160">
-        <template #default="{ row }">{{ row.reject_reason ?? '-' }}</template>
+      <el-table-column label="驳回 / 停用原因" min-width="160">
+        <template #default="{ row }">{{ (row.status === 'suspended' ? row.suspend_reason : row.reject_reason) ?? '-' }}</template>
       </el-table-column>
       <el-table-column prop="applied_at" label="申请时间" width="170" />
       <el-table-column label="审核" width="190">

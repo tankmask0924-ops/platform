@@ -13,8 +13,10 @@ declare(strict_types=1);
 namespace App\Service\Merchant;
 
 use App\Dao\MerchantBusinessSubscriptionDao;
+use App\Exception\OpenApiException;
 use App\Model\Merchant;
 use App\Model\MerchantBusinessSubscription;
+use App\OpenApi\ErrorCode;
 use App\Service\AbstractService;
 use Carbon\Carbon;
 use Hyperf\Database\Exception\QueryException;
@@ -39,9 +41,26 @@ class SubscriptionService extends AbstractService
     #[Inject]
     protected MerchantBusinessSubscriptionDao $subscriptionDao;
 
+    /**
+     * 能不能用这条业务线（审核通过且没被平台停用）。被停用时状态是 suspended，这里返回 false。
+     */
     public function isSubscribed(int $merchantId, string $businessLine): bool
     {
         return $this->subscriptionDao->isApproved($merchantId, $businessLine);
+    }
+
+    /**
+     * 开放 API 查商品、查价、下单前调用：没开通报 42007，被平台停用报 42014（让商户知道要找平台，而不是去申请开通）。
+     */
+    public function assertUsable(int $merchantId, string $businessLine): void
+    {
+        $subscription = $this->subscriptionDao->findByMerchantAndLine($merchantId, $businessLine);
+        if ($subscription?->status === MerchantBusinessSubscription::STATUS_APPROVED) {
+            return;
+        }
+        throw new OpenApiException($subscription?->status === MerchantBusinessSubscription::STATUS_SUSPENDED
+            ? ErrorCode::BusinessSuspended
+            : ErrorCode::BusinessNotSubscribed);
     }
 
     /**
@@ -58,10 +77,13 @@ class SubscriptionService extends AbstractService
             $subscription = $subscriptions->get($line);
 
             return [
+                'id' => $subscription?->id,
                 'business_line' => $line,
                 'available' => in_array($line, self::OPEN_BUSINESS_LINES, true),
                 'status' => $subscription?->status,
                 'reject_reason' => $subscription?->reject_reason,
+                'suspend_reason' => $subscription?->suspend_reason,
+                'suspended_at' => $subscription?->suspended_at?->toDateTimeString(),
                 'applied_at' => $subscription?->applied_at?->toDateTimeString(),
                 'reviewed_at' => $subscription?->reviewed_at?->toDateTimeString(),
             ];
@@ -102,6 +124,9 @@ class SubscriptionService extends AbstractService
                 }
                 if ($existing->status === 'pending') {
                     throw new HttpException(409, '开通申请正在审核中');
+                }
+                if ($existing->status === MerchantBusinessSubscription::STATUS_SUSPENDED) {
+                    throw new HttpException(409, '该业务线已被平台暂停，请联系平台');
                 }
                 $existing->fill([
                     'status' => 'pending',

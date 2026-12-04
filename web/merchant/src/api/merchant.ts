@@ -235,6 +235,9 @@ export interface BusinessSubscription {
   /** null = 没申请过 */
   status: string | null
   reject_reason: string | null
+  /** 平台停用这条业务线的原因（status = suspended 时） */
+  suspend_reason: string | null
+  suspended_at: string | null
   applied_at: string | null
   reviewed_at: string | null
 }

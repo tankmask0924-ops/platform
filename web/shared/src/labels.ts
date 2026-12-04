@@ -87,6 +87,7 @@ export const subscriptionStatusLabels: LabelMap = {
   pending: { label: '审核中', type: 'warning' },
   approved: { label: '已开通', type: 'success' },
   rejected: { label: '已驳回', type: 'danger' },
+  suspended: { label: '已停用', type: 'info' },
 }
 
 export const qualificationStatusLabels: LabelMap = {

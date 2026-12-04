@@ -17,7 +17,7 @@ import {
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { type BalanceLog, merchantApi, type MerchantDetail } from '@/api/admin'
+import { type BalanceLog, merchantApi, type MerchantDetail, subscriptionApi } from '@/api/admin'
 import { useLevels } from '@/composables/useLevels'
 import { usePermissionStore } from '@/stores/permission'
 
@@ -57,6 +57,46 @@ async function approve() {
     await load()
   } finally {
     reviewing.value = false
+  }
+}
+
+type MerchantSubscription = MerchantDetail['subscriptions'][number]
+
+// 业务线开关：只对已开通 / 已停用的业务线显示；停用后商户不能查商品、不能下新单，已有订单照常处理
+const switchingLine = ref<string | null>(null)
+
+async function toggleBusinessLine(sub: MerchantSubscription) {
+  if (sub.id === null) {
+    return
+  }
+  const lineName = labelOf(businessLineLabels, sub.business_line)
+  let reason = ''
+  try {
+    if (sub.status === 'approved') {
+      const result = await ElMessageBox.prompt(
+        `停用后该商户不能再查询${lineName}商品、不能下新单（已有订单照常处理），随时可以恢复。停用原因（选填，商户可见）：`,
+        `停用${lineName}`,
+        { type: 'warning', inputPlaceholder: '如：投诉较多，暂停核查', inputValidator: (v) => (!v || v.length <= 255 ? true : '最多 255 个字') },
+      )
+      reason = (result.value ?? '').trim()
+    } else {
+      await ElMessageBox.confirm(`恢复后该商户可以正常使用${lineName}。`, `恢复${lineName}`, { type: 'info' })
+    }
+  } catch {
+    return
+  }
+  switchingLine.value = sub.business_line
+  try {
+    if (sub.status === 'approved') {
+      await subscriptionApi.suspend(sub.id, reason)
+      ElMessage.success(`已停用${lineName}`)
+    } else {
+      await subscriptionApi.resume(sub.id)
+      ElMessage.success(`已恢复${lineName}`)
+    }
+    await load()
+  } finally {
+    switchingLine.value = null
   }
 }
 
@@ -239,9 +279,24 @@ onMounted(() => {
           <el-descriptions-item label="欠款开始">{{ merchant.debt_since ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="业务线" :span="2">
             <template v-for="sub in merchant.subscriptions" :key="sub.business_line">
-              <span v-if="sub.status" class="gap">
+              <span v-if="sub.status" class="gap line-status">
                 {{ labelOf(businessLineLabels, sub.business_line) }}
-                <StatusTag :map="subscriptionStatusLabels" :value="sub.status" />
+                <el-tooltip
+                  v-if="sub.status === 'suspended'"
+                  :content="`${sub.suspended_at ?? ''} 停用${sub.suspend_reason ? `：${sub.suspend_reason}` : ''}`"
+                  placement="top"
+                >
+                  <StatusTag :map="subscriptionStatusLabels" :value="sub.status" />
+                </el-tooltip>
+                <StatusTag v-else :map="subscriptionStatusLabels" :value="sub.status" />
+                <el-switch
+                  v-if="permission.can('subscription.review') && (sub.status === 'approved' || sub.status === 'suspended')"
+                  :model-value="sub.status === 'approved'"
+                  :loading="switchingLine === sub.business_line"
+                  size="small"
+                  :title="sub.status === 'approved' ? '临时停用这条业务线' : '恢复这条业务线'"
+                  @update:model-value="toggleBusinessLine(sub)"
+                />
               </span>
             </template>
             <span v-if="merchant.subscriptions.every((sub) => !sub.status)" class="gap">未申请开通</span>
@@ -475,6 +530,13 @@ onMounted(() => {
 
 .gap {
   margin-right: 12px;
+}
+
+.line-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 16px;
 }
 
 .gap-right {

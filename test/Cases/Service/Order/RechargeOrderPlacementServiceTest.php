@@ -354,6 +354,32 @@ class RechargeOrderPlacementServiceTest extends TestCase
         $this->assertSame(0, MerchantBalanceLog::where('merchant_id', $merchant->id)->count());
     }
 
+    /**
+     * 平台临时停用了这个商户的话费业务线：拒单，错误码是 42014（不是"未开通"），不建单、不冻结。
+     */
+    public function testSuspendedBusinessLineIsRejectedWithSuspendedError()
+    {
+        $merchant = $this->createMerchant('50.00');
+        MerchantBusinessSubscription::where('merchant_id', $merchant->id)->where('business_line', 'recharge')->update(['status' => 'suspended']);
+        $product = $this->createProduct('10.00');
+        $supplier = $this->createSupplier();
+        $this->createSupplierProduct($product->id, $supplier->id, 'GOODS-1', '8.00', 1);
+
+        $driver = Mockery::mock(KasushouDriver::class);
+        $driver->shouldNotReceive('placeOrder');
+        $merchantOrderNo = $this->uniqueMerchantOrderNo();
+
+        try {
+            $this->makeService($driver)->place($merchant, $merchantOrderNo, $product->id, '13800000013', 'https://merchant.example.com/notify');
+            $this->fail('expected OpenApiException for a suspended business line');
+        } catch (OpenApiException $e) {
+            $this->assertSame(ErrorCode::BusinessSuspended, $e->errorCode);
+        }
+
+        $this->assertNull(Order::where('merchant_id', $merchant->id)->where('merchant_order_no', $merchantOrderNo)->first());
+        $this->assertSame(0, MerchantBalanceLog::where('merchant_id', $merchant->id)->count());
+    }
+
     public function testMerchantInDebtIsRejectedCleanlyWithoutAnySideEffects()
     {
         $merchant = $this->createMerchant('-50.00', '2026-01-01 08:00:00');

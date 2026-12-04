@@ -26,11 +26,23 @@ use Carbon\Carbon;
  * @property null|int $reviewed_by
  * @property null|Carbon $reviewed_at
  * @property null|string $reject_reason
+ * @property null|string $suspend_reason 平台停用这条业务线的原因
+ * @property null|int $suspended_by
+ * @property null|Carbon $suspended_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
 class MerchantBusinessSubscription extends Model
 {
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_APPROVED = 'approved';
+
+    public const STATUS_REJECTED = 'rejected';
+
+    /** 开通后被平台临时停用：不能查商品、不能下新单，已有订单照常处理；恢复后回到 approved */
+    public const STATUS_SUSPENDED = 'suspended';
+
     protected ?string $table = 'merchant_business_subscriptions';
 
     protected array $fillable = [
@@ -41,10 +53,14 @@ class MerchantBusinessSubscription extends Model
         'reviewed_by',
         'reviewed_at',
         'reject_reason',
+        'suspend_reason',
+        'suspended_by',
+        'suspended_at',
     ];
 
     protected array $casts = [
         'applied_at' => 'datetime',
         'reviewed_at' => 'datetime',
+        'suspended_at' => 'datetime',
     ];
 }

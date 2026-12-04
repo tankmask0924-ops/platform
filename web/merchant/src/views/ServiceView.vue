@@ -67,8 +67,14 @@ onMounted(load)
           <span v-else class="muted">未开通</span>
         </template>
       </el-table-column>
-      <el-table-column label="驳回原因" min-width="200">
-        <template #default="{ row }">{{ row.status === 'rejected' ? row.reject_reason : '-' }}</template>
+      <el-table-column label="说明" min-width="200">
+        <template #default="{ row }">
+          <template v-if="row.status === 'rejected'">{{ row.reject_reason }}</template>
+          <template v-else-if="row.status === 'suspended'">
+            平台已暂停该业务{{ row.suspend_reason ? `：${row.suspend_reason}` : '' }}，如有疑问请联系平台
+          </template>
+          <template v-else>-</template>
+        </template>
       </el-table-column>
       <el-table-column label="申请时间" width="170">
         <template #default="{ row }">{{ row.applied_at ?? '-' }}</template>

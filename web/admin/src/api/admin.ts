@@ -55,7 +55,15 @@ export interface MerchantDetail extends Merchant {
   qualification_history: QualificationHistoryItem[]
   rate_limit: RateLimit
   /** 四条业务线各自的开通状态，没申请过 status 为 null */
-  subscriptions: { business_line: string; available: boolean; status: string | null }[]
+  /** 每条业务线的开通情况；id 为 null 表示没申请过。suspended = 平台临时停用 */
+  subscriptions: {
+    id: number | null
+    business_line: string
+    available: boolean
+    status: string | null
+    suspend_reason: string | null
+    suspended_at: string | null
+  }[]
 }
 
 export interface BalanceLog {
@@ -669,12 +677,17 @@ export interface Subscription {
   applied_at: string | null
   reviewed_by: number | null
   reviewed_at: string | null
+  suspend_reason: string | null
+  suspended_at: string | null
 }
 
 export const subscriptionApi = {
   list: (params: Query) => http.get<Paged<Subscription>>('/admin/subscriptions', params),
   approve: (id: number) => http.post<Ok>(`/admin/subscriptions/${id}/approve`),
   reject: (id: number, reason: string) => http.post<Ok>(`/admin/subscriptions/${id}/reject`, { reason }),
+  /** 临时停用商户已开通的业务线，原因选填（商户可见） */
+  suspend: (id: number, reason: string) => http.post<Ok>(`/admin/subscriptions/${id}/suspend`, { reason }),
+  resume: (id: number) => http.post<Ok>(`/admin/subscriptions/${id}/resume`),
 }
 
 /** 告警：App\Controller\Admin\AlertController（requirements.md 8.3） */
