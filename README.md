@@ -35,3 +35,8 @@ docker exec pf composer analyse                        # 静态分析
 - `.env` 必须配置 `APP_ENCRYPTION_KEY`、`MERCHANT_JWT_SECRET`、`ADMIN_JWT_SECRET`，`DB_CHARSET=utf8mb4`
 - `SUPPLIER_NOTIFY_BASE_URL`：供应商能访问到的平台公网地址，不配则收不到供应商回调
 - 确认容器里有 `crontab-dispatcher` 和 `async-queue` 两个进程，否则定时任务和异步下单不执行
+- 放在 nginx 等反向代理后面时，要配 `OPEN_API_TRUSTED_PROXIES`，否则后端拿到的是代理的 IP。商户 IP 白名单和操作日志里的 IP 都会跟着出错。
+  - 填直接连后端的那一层代理的地址，逗号分隔，支持 CIDR。
+  - nginx 和后端在同一台机器、后端跑在 Docker 里（端口映射）时，后端看到的是 Docker 网关地址，填 `127.0.0.1,172.16.0.0/12`。
+  - nginx 转发时要带上 `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`。后端只认这个头，不认 `X-Real-IP`。
+  - 前面还有 CDN 或负载均衡时，把它们的回源 IP 段也加进去。
