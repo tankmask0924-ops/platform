@@ -21,6 +21,7 @@ use Hyperf\HttpServer\Annotation\Controller;
 use Hyperf\HttpServer\Annotation\GetMapping;
 use Hyperf\HttpServer\Annotation\Middleware;
 use Hyperf\HttpServer\Annotation\PostMapping;
+use Hyperf\HttpServer\Annotation\PutMapping;
 
 /**
  * 商户后台「资质资料提交与审核状态」（requirements.md 4.1、8.2）。
@@ -49,9 +50,19 @@ class QualificationController extends AbstractController
         return $this->qualificationService->resubmit($this->merchant(), (array) $this->request->getParsedBody());
     }
 
+    /**
+     * 审核中补充 / 更换证件照片：企业传 business_license_image，个人传 id_card_images（最多两张）。
+     */
+    #[Middleware(MerchantAuthMiddleware::class)]
+    #[PutMapping(path: 'images')]
+    public function updateImages(): array
+    {
+        return $this->qualificationService->updateImages($this->merchant(), (array) $this->request->getParsedBody());
+    }
+
     private function merchant(): Merchant
     {
-        /** @var Merchant $merchant */
+        /* @var Merchant $merchant */
         return $this->request->getAttribute('merchant');
     }
 }

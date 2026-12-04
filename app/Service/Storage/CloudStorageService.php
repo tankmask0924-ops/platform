@@ -97,11 +97,13 @@ class CloudStorageService extends AbstractService
 
     /**
      * 上传一张图片到云存储，返回公开访问地址。只认 jpg/png/gif/webp（按文件内容判断，不信扩展名），
-     * 最大 2MB；对象 key 由平台生成：`前缀/images/年月日/随机串.扩展名`。
+     * 最大 2MB；对象 key 由平台生成：`前缀/{目录}/年月日/随机串.扩展名`。
+     * 后台商品图片放 `images`，商户上传的（转账凭证、证件照片）放 `merchants/{商户 id}`，方便按商户排查。
      *
+     * @param string $folder 只由平台代码传入，不接受外部输入
      * @return array{url: string, key: string}
      */
-    public function uploadImage(UploadedFile $file): array
+    public function uploadImage(UploadedFile $file, string $folder = 'images'): array
     {
         if (! $file->isValid()) {
             throw new HttpException(422, '图片上传失败，请重新选择文件');
@@ -127,7 +129,7 @@ class CloudStorageService extends AbstractService
             throw new HttpException(409, '还没有配置云存储，请先到「系统设置 - 云存储」配置');
         }
 
-        $key = trim($config->pathPrefix, '/') . '/images/' . date('Ymd') . '/' . bin2hex(random_bytes(16)) . '.' . $extension;
+        $key = trim($config->pathPrefix, '/') . '/' . trim($folder, '/') . '/' . date('Ymd') . '/' . bin2hex(random_bytes(16)) . '.' . $extension;
 
         try {
             $url = $this->client($config)->put($key, (string) file_get_contents($path), $contentType);

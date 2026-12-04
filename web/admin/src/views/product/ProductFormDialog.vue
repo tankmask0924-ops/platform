@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { money, StatusTag, toOptions } from '@platform/shared'
+import { ImageUpload, money, StatusTag, toOptions } from '@platform/shared'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import {
@@ -12,9 +12,9 @@ import {
   rechargeCategoryApi,
   requiredGoodsType,
   type SupplierGoods,
+  uploadApi,
 } from '@/api/admin'
 import { cardTypeLabels, chargeSpeedLabels, mappingStatusLabels, operatorLabels, productBusinessLineLabels, supplierGoodsTypeLabels } from '@/labels'
-import ImageUpload from './ImageUpload.vue'
 import SupplierGoodsPicker from './SupplierGoodsPicker.vue'
 
 const emit = defineEmits<{ saved: [id: number, created: boolean] }>()
@@ -272,7 +272,7 @@ async function save() {
         <el-input v-model="form.name" maxlength="128" />
       </el-form-item>
       <el-form-item label="商品图片">
-        <ImageUpload v-model="form.image_url" />
+        <ImageUpload v-model="form.image_url" :upload="uploadApi.image" />
       </el-form-item>
       <template v-if="form.business_line === 'recharge'">
         <el-form-item label="话费分类" prop="category_id">

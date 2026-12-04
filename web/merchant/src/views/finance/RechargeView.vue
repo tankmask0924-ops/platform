@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { isHttpUrl, money, rechargeRequestStatusLabels, StatusTag, usePagedList } from '@platform/shared'
+import { ImageUpload, money, rechargeRequestStatusLabels, StatusTag, usePagedList } from '@platform/shared'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { onMounted, reactive, ref } from 'vue'
-import { type RechargeRequest, rechargeApi } from '@/api/merchant'
+import { type RechargeRequest, rechargeApi, uploadApi } from '@/api/merchant'
 
 const list = usePagedList<RechargeRequest, object>(rechargeApi.list, {})
 const { rows, total, page, perPage, loading } = list
@@ -11,7 +11,7 @@ const { rows, total, page, perPage, loading } = list
 const dialogVisible = ref(false)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
-const form = reactive({ amount: '', proof_image: '', transfer_no: '' })
+const form = reactive({ amount: '', proof_image: null as string | null, transfer_no: '' })
 const rules: FormRules = {
   amount: [
     { required: true, message: '请输入充值金额', trigger: 'blur' },
@@ -21,18 +21,11 @@ const rules: FormRules = {
       trigger: 'blur',
     },
   ],
-  proof_image: [
-    { required: true, message: '请填写转账凭证地址', trigger: 'blur' },
-    {
-      validator: (_rule, value: string, callback) =>
-        !value || isHttpUrl(value) ? callback() : callback(new Error('请填写 http:// 或 https:// 开头的图片链接')),
-      trigger: 'blur',
-    },
-  ],
+  proof_image: [{ required: true, message: '请上传转账截图', trigger: 'change' }],
 }
 
 function openDialog() {
-  Object.assign(form, { amount: '', proof_image: '', transfer_no: '' })
+  Object.assign(form, { amount: '', proof_image: null, transfer_no: '' })
   dialogVisible.value = true
 }
 
@@ -43,7 +36,7 @@ async function submit() {
   }
   saving.value = true
   try {
-    await rechargeApi.submit({ ...form })
+    await rechargeApi.submit({ ...form, proof_image: form.proof_image ?? '' })
     ElMessage.success('已提交，等待平台审核')
     dialogVisible.value = false
     await list.search()
@@ -78,8 +71,12 @@ onMounted(list.load)
       </el-table-column>
       <el-table-column label="凭证" min-width="120">
         <template #default="{ row }">
-          <el-link v-if="isHttpUrl(row.proof_image)" :href="row.proof_image" target="_blank" type="primary">查看</el-link>
-          <span v-else>{{ row.proof_image }}</span>
+          <!-- 早期的申请填的是网盘链接，不是图片，打不开时退回成链接 -->
+          <el-image :src="row.proof_image" :preview-src-list="[row.proof_image]" preview-teleported fit="cover" class="proof">
+            <template #error>
+              <el-link :href="row.proof_image" target="_blank" type="primary">查看</el-link>
+            </template>
+          </el-image>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="100">
@@ -113,8 +110,7 @@ onMounted(list.load)
         </el-input>
       </el-form-item>
       <el-form-item label="转账凭证" prop="proof_image">
-        <el-input v-model="form.proof_image" placeholder="转账截图的图片链接" />
-        <div class="tip">图片上传暂未开放，请先把截图上传到网盘/图床后填写链接。</div>
+        <ImageUpload v-model="form.proof_image" :upload="uploadApi.image" />
       </el-form-item>
       <el-form-item label="转账流水号" prop="transfer_no">
         <el-input v-model="form.transfer_no" maxlength="64" placeholder="选填，便于平台核对" />
@@ -128,6 +124,12 @@ onMounted(list.load)
 </template>
 
 <style scoped>
+.proof {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+}
+
 .block,
 .toolbar {
   margin-bottom: 16px;

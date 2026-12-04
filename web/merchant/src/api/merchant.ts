@@ -205,6 +205,18 @@ export interface QualificationStatus {
 export const qualificationApi = {
   get: () => http.get<QualificationStatus>('/merchant/qualification'),
   resubmit: (data: QualificationPayload) => http.post<QualificationStatus>('/merchant/qualification', data),
+  /** 审核中补充 / 更换证件照片：企业传营业执照，个人传身份证正反面 */
+  updateImages: (data: { business_license_image?: string | null; id_card_images?: string[] }) =>
+    http.put<QualificationStatus>('/merchant/qualification/images', data),
+}
+
+/** 上传图片到平台的云存储，返回公开地址：App\Controller\Merchant\UploadController */
+export const uploadApi = {
+  image: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post<{ url: string; key: string }>('/merchant/uploads/image', form)
+  },
 }
 
 /** 首页统计：App\Controller\Merchant\DashboardController，口径见 App\Service\Merchant\DashboardService */

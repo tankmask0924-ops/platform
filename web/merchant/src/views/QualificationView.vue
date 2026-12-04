@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { isHttpUrl, labelOf, merchantStatusLabels, merchantTypeLabels, qualificationStatusLabels, StatusTag } from '@platform/shared'
+import { ImageUpload, labelOf, merchantStatusLabels, merchantTypeLabels, qualificationStatusLabels, StatusTag } from '@platform/shared'
 import { ElMessage, type FormInstance } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
-import { qualificationApi, type QualificationStatus } from '@/api/merchant'
+import { qualificationApi, type QualificationStatus, uploadApi } from '@/api/merchant'
 import QualificationFields from '@/components/QualificationFields.vue'
 import { emptyQualificationForm, qualificationPayload, qualificationRules } from '@/qualification'
 
@@ -13,6 +13,7 @@ async function load() {
   loading.value = true
   try {
     data.value = await qualificationApi.get()
+    syncImages()
   } finally {
     loading.value = false
   }
@@ -34,8 +35,43 @@ function startEdit() {
     contact_name: q?.contact_name ?? '',
     contact_phone: q?.contact_phone ?? '',
     id_card_name: q?.id_card_name ?? '',
+    business_license_image: q?.business_license_image ?? null,
+    id_card_front: q?.id_card_images?.[0] ?? null,
+    id_card_back: q?.id_card_images?.[1] ?? null,
   })
   editing.value = true
+}
+
+// 审核中补充 / 更换证件照片：传完一张就保存
+const images = reactive({ business_license_image: null as string | null, id_card_front: null as string | null, id_card_back: null as string | null })
+const savingImages = ref(false)
+
+function syncImages() {
+  const q = data.value?.qualification
+  Object.assign(images, {
+    business_license_image: q?.business_license_image ?? null,
+    id_card_front: q?.id_card_images?.[0] ?? null,
+    id_card_back: q?.id_card_images?.[1] ?? null,
+  })
+}
+
+async function saveImages() {
+  const q = data.value?.qualification
+  if (!q) {
+    return
+  }
+  savingImages.value = true
+  try {
+    data.value = await qualificationApi.updateImages(
+      q.type === 'company'
+        ? { business_license_image: images.business_license_image }
+        : { id_card_images: [images.id_card_front, images.id_card_back].filter((url): url is string => !!url) },
+    )
+    ElMessage.success('证件照片已保存')
+  } finally {
+    savingImages.value = false
+    syncImages()
+  }
 }
 
 async function submit() {
@@ -65,7 +101,7 @@ onMounted(load)
         show-icon
         :closable="false"
         title="资质审核中"
-        description="平台审核通过后才能生成接口密钥和下单，请耐心等待。"
+        description="平台审核通过后才能生成接口密钥和下单，请耐心等待。审核期间可以在下面补充或更换证件照片，上传后自动保存。"
       />
       <el-alert v-else-if="data.status === 'rejected'" type="error" show-icon :closable="false" title="资质审核未通过">
         <div>驳回原因：{{ data.qualification?.reject_reason ?? '-' }}</div>
@@ -88,7 +124,7 @@ onMounted(load)
               <el-radio-button value="individual">个人</el-radio-button>
             </el-radio-group>
           </el-form-item>
-          <QualificationFields v-model="form" />
+          <QualificationFields v-model="form" uploadable />
           <el-form-item>
             <el-button type="primary" native-type="submit" :loading="submitting">重新提交审核</el-button>
             <el-button @click="editing = false">取消</el-button>
@@ -109,14 +145,45 @@ onMounted(load)
             <el-descriptions-item label="营业执照号">{{ data.qualification.business_license_no }}</el-descriptions-item>
             <el-descriptions-item label="法人">{{ data.qualification.legal_person_name }}</el-descriptions-item>
             <el-descriptions-item label="联系人">{{ data.qualification.contact_name }}</el-descriptions-item>
-            <el-descriptions-item label="营业执照图片" :span="2">
-              <el-link v-if="isHttpUrl(data.qualification.business_license_image)" :href="data.qualification.business_license_image" target="_blank" type="primary">查看</el-link>
+            <el-descriptions-item label="营业执照" :span="2">
+              <ImageUpload
+                v-if="data.status === 'pending'"
+                v-model="images.business_license_image"
+                v-loading="savingImages"
+                :upload="uploadApi.image"
+                @update:model-value="saveImages"
+              />
+              <el-image
+                v-else-if="data.qualification.business_license_image"
+                :src="data.qualification.business_license_image"
+                :preview-src-list="[data.qualification.business_license_image]"
+                fit="cover"
+                class="thumb"
+              />
               <span v-else>未上传</span>
             </el-descriptions-item>
           </template>
           <template v-else>
             <el-descriptions-item label="姓名">{{ data.qualification.id_card_name }}</el-descriptions-item>
             <el-descriptions-item label="身份证号">{{ data.qualification.id_card_no_masked ?? '-' }}</el-descriptions-item>
+            <el-descriptions-item label="身份证照片" :span="2">
+              <div v-if="data.status === 'pending'" v-loading="savingImages" class="images">
+                <ImageUpload v-model="images.id_card_front" :upload="uploadApi.image" placeholder="人像面" @update:model-value="saveImages" />
+                <ImageUpload v-model="images.id_card_back" :upload="uploadApi.image" placeholder="国徽面" @update:model-value="saveImages" />
+              </div>
+              <div v-else-if="data.qualification.id_card_images?.length" class="images">
+                <el-image
+                  v-for="(url, i) in data.qualification.id_card_images"
+                  :key="i"
+                  :src="url"
+                  :preview-src-list="data.qualification.id_card_images"
+                  :initial-index="i"
+                  fit="cover"
+                  class="thumb"
+                />
+              </div>
+              <span v-else>未上传</span>
+            </el-descriptions-item>
           </template>
           <el-descriptions-item label="联系电话">{{ data.qualification.contact_phone }}</el-descriptions-item>
           <el-descriptions-item label="审核状态">
@@ -166,6 +233,18 @@ onMounted(load)
 
 .form {
   max-width: 560px;
+}
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.thumb {
+  width: 120px;
+  height: 80px;
+  border-radius: 4px;
 }
 
 .muted {

@@ -1175,6 +1175,16 @@ Product\RebateCalculator` 对 `business_line = 'card'` 未经改动即可正确�
   后台「卡券分类」页左边分类、右边选中分类下的品牌；新建卡券商品时品牌下拉按分类分组。会员等级、时长是商品本身的区别，不做成分类。测试 `CardCategoryControllerTest`。
 - 测试：`ProductMappingControllerTest::testParamMappingFollowsGoodsTemplateAndUnusableGoodsAreRejected`、`ProductMappingDetailRefreshTest`、`SupplierRouterTest::testMappingWhoseGoodsNeedsMoreThanOneIsNotEligible`、`ProductSyncServiceTest::testSaleRestrictionsAreCopiedToMappings`、`KasushouDriverTest`、`CardBrandControllerTest`、`ProductControllerTest::testCardBrandIsRequiredValidatedAndReturned`。
 
+**商户上传图片**（2026-12-04）：
+- 之前只有后台商品图片能传，商户后台的转账凭证要填网盘链接、证件照片没有入口（页面上写死「暂未开放」）。
+- `POST /merchant/uploads/image`（`MerchantAuthMiddleware`，待审核、被驳回的商户也能传）：跟商品图片一样存到「系统设置 - 云存储」、公开读，对象放在 `前缀/merchants/{商户 id}/年月日/随机串.扩展名`（`CloudStorageService::uploadImage()` 加了目录参数）。
+  没配云存储返回 409「图片上传暂未开放，请联系平台」；每个商户每小时最多 60 张（Redis 计数），超了 429。
+- `PUT /merchant/qualification/images`：审核中补充 / 更换证件照片，只改正在审核的那条资料的照片（企业 `business_license_image`，个人 `id_card_images` 最多两张）；被驳回走重新提交，审核通过后要改找平台。
+  注册页还没登录，不能传图，提示注册后到「资质资料」页上传。
+- 前端：上传组件挪到 `@platform/shared` 的 `ImageUpload`（上传接口由调用方传入，两个后台共用）；商户「充值申请」上传转账截图，「资质资料」审核中可直接传 / 换证件照片（传完自动保存），重新提交表单里也能传。
+  后台充值审核、商户详情的凭证和证件照片显示缩略图、点开看大图；早期填的网盘链接打不开图时退回成「查看」链接。
+- 测试：`Merchant\UploadControllerTest`（目录、没配云存储、按内容判断类型、限流、补证件照片）。
+
 **按商户停用业务线**（2026-12-04）：
 - `merchant_business_subscriptions.status` 多一个 `suspended`（已停用），加 `suspend_reason` / `suspended_by` / `suspended_at`。
   后台 `POST /admin/subscriptions/{id}/suspend`（原因选填）、`POST /admin/subscriptions/{id}/resume`，权限沿用 `subscription.review`，操作日志自动记（动作 `suspend` / `resume`）。只有已开通的能停用、只有已停用的能恢复。

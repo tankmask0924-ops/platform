@@ -328,7 +328,18 @@ onMounted(() => {
               <el-descriptions-item label="法人">{{ merchant.qualification.legal_person_name }}</el-descriptions-item>
               <el-descriptions-item label="联系人">{{ merchant.qualification.contact_name }}</el-descriptions-item>
               <el-descriptions-item label="营业执照图片" :span="2">
-                <el-link v-if="isHttpUrl(merchant.qualification.business_license_image)" :href="merchant.qualification.business_license_image" target="_blank" type="primary">查看</el-link>
+                <el-image
+                  v-if="isHttpUrl(merchant.qualification.business_license_image)"
+                  :src="merchant.qualification.business_license_image"
+                  :preview-src-list="[merchant.qualification.business_license_image]"
+                  preview-teleported
+                  fit="cover"
+                  class="cert"
+                >
+                  <template #error>
+                    <el-link :href="merchant.qualification.business_license_image" target="_blank" type="primary">查看</el-link>
+                  </template>
+                </el-image>
                 <span v-else>{{ merchant.qualification.business_license_image || '未上传' }}</span>
               </el-descriptions-item>
             </template>
@@ -338,7 +349,19 @@ onMounted(() => {
               <el-descriptions-item label="身份证图片" :span="2">
                 <template v-if="merchant.qualification.id_card_images?.length">
                   <template v-for="(url, i) in merchant.qualification.id_card_images" :key="i">
-                    <el-link v-if="isHttpUrl(url)" :href="url" target="_blank" type="primary" class="gap">图片 {{ i + 1 }}</el-link>
+                    <el-image
+                      v-if="isHttpUrl(url)"
+                      :src="url"
+                      :preview-src-list="merchant.qualification.id_card_images"
+                      :initial-index="i"
+                      preview-teleported
+                      fit="cover"
+                      class="cert gap"
+                    >
+                      <template #error>
+                        <el-link :href="url" target="_blank" type="primary">图片 {{ i + 1 }}</el-link>
+                      </template>
+                    </el-image>
                     <span v-else class="gap">{{ url }}</span>
                   </template>
                 </template>
@@ -530,6 +553,13 @@ onMounted(() => {
 
 .gap {
   margin-right: 12px;
+}
+
+.cert {
+  width: 120px;
+  height: 80px;
+  border-radius: 4px;
+  vertical-align: middle;
 }
 
 .line-status {

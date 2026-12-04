@@ -65,7 +65,12 @@ onMounted(list.load)
       </el-table-column>
       <el-table-column label="凭证" width="90">
         <template #default="{ row }">
-          <el-link v-if="isHttpUrl(row.proof_image)" :href="row.proof_image" target="_blank" type="primary">查看</el-link>
+          <!-- 商户上传的截图直接显示，点开看大图；早期填的网盘链接打不开图时退回成链接 -->
+          <el-image v-if="isHttpUrl(row.proof_image)" :src="row.proof_image" :preview-src-list="[row.proof_image]" preview-teleported fit="cover" class="proof">
+            <template #error>
+              <el-link :href="row.proof_image" target="_blank" type="primary">查看</el-link>
+            </template>
+          </el-image>
           <span v-else>{{ row.proof_image }}</span>
         </template>
       </el-table-column>
@@ -105,6 +110,12 @@ onMounted(list.load)
 </template>
 
 <style scoped>
+.proof {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+}
+
 .toolbar {
   margin-bottom: 16px;
 }

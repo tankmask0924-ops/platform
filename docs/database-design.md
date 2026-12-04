@@ -299,13 +299,13 @@ erDiagram
 | type | varchar(16) | 是 | `company` / `individual`，提交时的类型 |
 | company_name | varchar(128) | 否 | 企业：公司名称 |
 | business_license_no | varchar(64) | 否 | 企业：营业执照号 |
-| business_license_image | varchar(255) | 否 | 企业：营业执照图片 URL |
+| business_license_image | varchar(255) | 否 | 企业：营业执照图片 URL（商户后台上传到云存储，审核中可以补充 / 更换） |
 | legal_person_name | varchar(64) | 否 | 企业：法人姓名 |
 | contact_name | varchar(64) | 否 | 联系人姓名（企业）或本人姓名（个人） |
 | contact_phone | varchar(20) | 是 | 联系电话 |
 | id_card_name | varchar(64) | 否 | 个人：姓名 |
 | id_card_no | varchar(32) | 否 | 个人：身份证号，**加密存储** |
-| id_card_images | json | 否 | 个人：身份证正反面图片 URL |
+| id_card_images | json | 否 | 个人：身份证正反面图片 URL，最多两张 |
 | status | varchar(16) | 是 | `pending` 待审核 / `approved` 通过 / `rejected` 驳回 |
 | reject_reason | varchar(255) | 否 | 驳回原因 |
 | reviewed_by | bigint unsigned | 否 | 外键 `admin_users.id` |
@@ -373,7 +373,7 @@ erDiagram
 | id | bigint unsigned | 是 | 主键 |
 | merchant_id | bigint unsigned | 是 | 外键 `merchants.id` |
 | amount | decimal(10,2) | 是 | 申请充值金额 |
-| proof_image | varchar(255) | 是 | 打款凭证截图 URL |
+| proof_image | varchar(255) | 是 | 打款凭证截图 URL（商户后台上传到云存储；早期是商户自己填的链接） |
 | transfer_no | varchar(64) | 否 | 转账流水号 |
 | status | varchar(16) | 是 | `pending` 待审核 / `approved` 已通过 / `rejected` 已驳回 |
 | reject_reason | varchar(255) | 否 | |

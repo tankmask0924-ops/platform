@@ -38,7 +38,7 @@ class QualificationService extends AbstractService
 
     /**
      * 按 requirements.md 4.1「企业：公司名称、营业执照、法人信息、联系人」「个人：姓名、身份证信息、联系方式」
-     * 逐项落地的必填字段；证件照片可选（文件上传还没做，只能填链接）。
+     * 逐项落地的必填字段；证件照片可选（商户后台登录后上传到云存储，填的是图片地址）。
      */
     private const REQUIRED_FIELDS = [
         'company' => ['company_name', 'business_license_no', 'legal_person_name', 'contact_name', 'contact_phone'],
@@ -56,6 +56,8 @@ class QualificationService extends AbstractService
         'id_card_no' => 32,
         'business_license_image' => 255,
     ];
+
+    private const MAX_ID_CARD_IMAGES = 2;
 
     #[Inject]
     protected MerchantDao $merchantDao;
@@ -91,16 +93,47 @@ class QualificationService extends AbstractService
             }
         }
 
-        $images = is_array($data['id_card_images'] ?? null) ? $data['id_card_images'] : [];
-        if (is_string($data['business_license_image'] ?? null)) {
-            $images[] = $data['business_license_image'];
-        }
-        foreach ($images as $image) {
-            $image = is_string($image) ? trim($image) : null;
-            if ($image !== '' && ($image === null || ! HttpUrl::isValid($image))) {
-                throw new HttpException(422, '证件照片必须是 http:// 或 https:// 开头的链接');
+        $this->validateImages($data);
+    }
+
+    /**
+     * 审核中补充 / 更换证件照片（注册时还没登录，传不了图片，注册后在「资质资料」页补）。
+     * 只改正在审核的那条资料的照片，其它字段不动：企业是营业执照，个人是身份证正反面。
+     * 被驳回的走重新提交（resubmit 里一起带照片），审核通过后要改找平台。
+     *
+     * @param array<string, mixed> $data business_license_image / id_card_images
+     * @return array<string, mixed> 同 current()
+     */
+    public function updateImages(Merchant $merchant, array $data): array
+    {
+        $this->validateImages($data);
+
+        Db::transaction(function () use ($merchant, $data) {
+            $locked = $this->merchantDao->lockForUpdate((int) $merchant->id);
+            if ($locked->status === 'rejected') {
+                throw new HttpException(409, '资质审核未通过，请修改资料后重新提交');
             }
-        }
+            if ($locked->status !== 'pending') {
+                throw new HttpException(409, '资质审核已通过，资料变更请联系平台');
+            }
+            $qualification = $this->qualificationDao->findLatestByMerchantId((int) $locked->id);
+            if ($qualification === null || $qualification->status !== 'pending') {
+                throw new HttpException(409, '没有正在审核的资质资料');
+            }
+
+            if ($qualification->type === 'company') {
+                $qualification->business_license_image = $this->nullableString($data['business_license_image'] ?? null);
+            } else {
+                $images = is_array($data['id_card_images'] ?? null) ? array_values(array_filter(array_map(
+                    fn ($image) => is_string($image) ? trim($image) : '',
+                    $data['id_card_images']
+                ))) : [];
+                $qualification->id_card_images = $images === [] ? null : $images;
+            }
+            $qualification->save();
+        });
+
+        return $this->current($merchant);
     }
 
     /**
@@ -191,6 +224,29 @@ class QualificationService extends AbstractService
         });
 
         return $this->current($merchant);
+    }
+
+    /**
+     * 证件照片：营业执照一张、身份证最多两张（正面、反面），都必须是 http(s) 链接。
+     *
+     * @param array<string, mixed> $data
+     */
+    private function validateImages(array $data): void
+    {
+        if (array_key_exists('id_card_images', $data) && $data['id_card_images'] !== null
+            && (! is_array($data['id_card_images']) || count($data['id_card_images']) > self::MAX_ID_CARD_IMAGES)) {
+            throw new HttpException(422, '身份证照片最多 ' . self::MAX_ID_CARD_IMAGES . ' 张（正面、反面）');
+        }
+        $images = is_array($data['id_card_images'] ?? null) ? $data['id_card_images'] : [];
+        if (is_string($data['business_license_image'] ?? null)) {
+            $images[] = $data['business_license_image'];
+        }
+        foreach ($images as $image) {
+            $image = is_string($image) ? trim($image) : null;
+            if ($image !== '' && ($image === null || ! HttpUrl::isValid($image))) {
+                throw new HttpException(422, '证件照片必须是 http:// 或 https:// 开头的链接');
+            }
+        }
     }
 
     /**
