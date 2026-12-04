@@ -22,6 +22,7 @@ use App\Model\MerchantLevel;
 use App\Model\MerchantLevelBusinessRate;
 use App\Model\Product;
 use App\Model\ProductLevelRebate;
+use App\Model\RechargeCategory;
 use App\Model\Supplier;
 use App\Model\SupplierGoods;
 use App\Model\SupplierProduct;
@@ -65,6 +66,8 @@ class ProductControllerTest extends HttpTestCase
 
     private array $categoryIds = [];
 
+    private array $rechargeCategoryIds = [];
+
     protected function tearDown(): void
     {
         foreach ($this->productIds as $id) {
@@ -81,6 +84,8 @@ class ProductControllerTest extends HttpTestCase
         }
         CardBrand::destroy($this->brandIds);
         CardCategory::destroy($this->categoryIds);
+        RechargeCategory::destroy($this->rechargeCategoryIds);
+        $this->rechargeCategoryIds = [];
         $this->brandIds = [];
         $this->categoryIds = [];
         $this->goodsIds = [];
@@ -315,10 +320,51 @@ class ProductControllerTest extends HttpTestCase
         $this->assertSame($brand->name, $list['data'][0]['brand_name']);
 
         // 按分类筛：分类下全部品牌的商品；没有品牌的分类筛不出东西
-        $byCategory = json_decode((string) $this->client->request('GET', '/admin/products?category_id=' . $brand->category_id, ['headers' => ['Authorization' => 'Bearer ' . $this->viewToken()]])->getBody(), true);
+        $byCategory = json_decode((string) $this->client->request('GET', '/admin/products?business_line=card&category_id=' . $brand->category_id, ['headers' => ['Authorization' => 'Bearer ' . $this->viewToken()]])->getBody(), true);
         $this->assertSame([$body['id']], array_column($byCategory['data'], 'id'));
-        $empty = json_decode((string) $this->client->request('GET', '/admin/products?category_id=' . $this->createCategory()->id, ['headers' => ['Authorization' => 'Bearer ' . $this->viewToken()]])->getBody(), true);
+        $empty = json_decode((string) $this->client->request('GET', '/admin/products?business_line=card&category_id=' . $this->createCategory()->id, ['headers' => ['Authorization' => 'Bearer ' . $this->viewToken()]])->getBody(), true);
         $this->assertSame(['data' => [], 'total' => 0], ['data' => $empty['data'], 'total' => $empty['total']]);
+    }
+
+    public function testRechargeCategoryIsRequiredValidatedFilteredAndReturned()
+    {
+        $payload = $this->rechargePayload();
+        unset($payload['category_id']);
+        $this->assertSame(422, $this->jsonRequest('POST', '/admin/products', $this->manageToken(), $payload)->getStatusCode(), '话费新建必须选分类');
+
+        $payload['category_id'] = $this->createRechargeCategory('disabled')->id;
+        $this->assertSame(422, $this->jsonRequest('POST', '/admin/products', $this->manageToken(), $payload)->getStatusCode(), '停用的分类不能选');
+
+        $card = $this->cardPayload();
+        $card['category_id'] = $this->createRechargeCategory()->id;
+        $this->assertSame(422, $this->jsonRequest('POST', '/admin/products', $this->manageToken(), $card)->getStatusCode(), '卡券的分类由品牌决定');
+
+        $category = $this->createRechargeCategory();
+        $payload['category_id'] = $category->id;
+        $response = $this->jsonRequest('POST', '/admin/products', $this->manageToken(), $payload);
+        $body = json_decode((string) $response->getBody(), true);
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->productIds[] = $body['id'];
+        $this->assertSame($category->id, $body['category_id']);
+        $this->assertSame($category->name, $body['category_name']);
+        $this->assertNull($body['brand_id']);
+        $this->assertNull($body['brand_name']);
+
+        // 分类停用后，已有商品照常保存；改到另一个分类
+        $category->fill(['status' => 'disabled'])->save();
+        $this->assertSame(200, $this->jsonRequest('PUT', '/admin/products/' . $body['id'], $this->manageToken(), ['category_id' => $category->id, 'name' => '改名'])->getStatusCode());
+        $other = $this->createRechargeCategory();
+        $updated = json_decode((string) $this->jsonRequest('PUT', '/admin/products/' . $body['id'], $this->manageToken(), ['category_id' => $other->id])->getBody(), true);
+        $this->assertSame($other->name, $updated['category_name']);
+
+        // 按分类筛（必须带 business_line）；没有商品的分类筛不出东西
+        $headers = ['headers' => ['Authorization' => 'Bearer ' . $this->viewToken()]];
+        $list = json_decode((string) $this->client->request('GET', '/admin/products?business_line=recharge&category_id=' . $other->id, $headers)->getBody(), true);
+        $this->assertSame([$body['id']], array_column($list['data'], 'id'));
+        $this->assertSame($other->name, $list['data'][0]['category_name']);
+        $empty = json_decode((string) $this->client->request('GET', '/admin/products?business_line=recharge&category_id=' . $category->id, $headers)->getBody(), true);
+        $this->assertSame(['data' => [], 'total' => 0], ['data' => $empty['data'], 'total' => $empty['total']]);
+        $this->assertSame(422, $this->client->request('GET', '/admin/products?category_id=' . $other->id, $headers)->getStatusCode());
     }
 
     public function testCreateWithInvalidBusinessLineReturns422()
@@ -642,6 +688,7 @@ class ProductControllerTest extends HttpTestCase
             'business_line' => 'recharge',
             'name' => '移动测试商品_' . bin2hex(random_bytes(4)),
             'operator' => 'mobile',
+            'category_id' => $this->createRechargeCategory()->id,
             'face_value' => '100.00',
             'sale_price' => '99.00',
             'rebate_amount' => '0.50',
@@ -676,6 +723,14 @@ class ProductControllerTest extends HttpTestCase
     {
         $category = CardCategory::create(['name' => '分类_' . uniqid('', true), 'sort' => 0, 'status' => 'active']);
         $this->categoryIds[] = $category->id;
+
+        return $category;
+    }
+
+    private function createRechargeCategory(string $status = 'active'): RechargeCategory
+    {
+        $category = RechargeCategory::create(['name' => '话费分类_' . uniqid('', true), 'sort' => 0, 'status' => $status]);
+        $this->rechargeCategoryIds[] = $category->id;
 
         return $category;
     }

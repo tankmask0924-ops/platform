@@ -1171,9 +1171,17 @@ Product\RebateCalculator` 对 `business_line = 'card'` 未经改动即可正确�
   新建卡券商品必须选启用的品牌，话费不能带品牌；有商品的品牌不能删、只能停用，停用后已有商品照常编辑。商品列表可按 `brand_id` 筛选；开放 API 商品列表、商户后台「商品价格」返回品牌（已更新 `open-api-integration.md`）。
 - **后台菜单**：「本地商品」拆成「话费商品」`/products/recharge`、「卡券商品」`/products/card`（同一个列表页按业务线传参），新增「卡券分类」`/products/brands`；旧地址 `/products` 跳到话费商品。
 - **两级分类**（同日追加）：新表 `card_categories`，`card_brands.category_id`；后台 `GET/POST /admin/card-categories`、`PUT/DELETE /admin/card-categories/{id}`，品牌列表可按 `category_id` 筛、新建品牌必须选启用的分类；有品牌的分类不能删。
-  商品列表可按 `category_id` 筛（分类下全部品牌的商品）；商品详情、后台列表、开放 API、商户后台都返回 `category_id` / `category_name`（`App\Service\Product\CardBrandLookupService` 一次批量补品牌和分类）。
+  商品列表可按 `category_id` 筛（分类下全部品牌的商品）；商品详情、后台列表、开放 API、商户后台都返回 `category_id` / `category_name`（当时由 `CardBrandLookupService` 批量补，现在是 `ProductCategoryLookupService`）。
   后台「卡券分类」页左边分类、右边选中分类下的品牌；新建卡券商品时品牌下拉按分类分组。会员等级、时长是商品本身的区别，不做成分类。测试 `CardCategoryControllerTest`。
 - 测试：`ProductMappingControllerTest::testParamMappingFollowsGoodsTemplateAndUnusableGoodsAreRejected`、`ProductMappingDetailRefreshTest`、`SupplierRouterTest::testMappingWhoseGoodsNeedsMoreThanOneIsNotEligible`、`ProductSyncServiceTest::testSaleRestrictionsAreCopiedToMappings`、`KasushouDriverTest`、`CardBrandControllerTest`、`ProductControllerTest::testCardBrandIsRequiredValidatedAndReturned`。
+
+**话费商品分类**（2026-12-04）：
+- 新表 `recharge_categories`（只有一级），`products.category_id` 存话费商品的分类；卡券的分类仍由品牌带出，这一列为空。
+  后台 `GET/POST /admin/recharge-categories`、`PUT/DELETE /admin/recharge-categories/{id}`（权限 `product.view` / `product.manage`），页面 `views/product/RechargeCategoryView.vue`，菜单「话费分类」`/products/recharge-categories`。
+- 新建话费商品必须选启用的话费分类，存量商品可以先不填（后台编辑时表单会要求补上）；卡券商品传 `category_id` 直接拒绝。有商品的分类不能删、只能停用。
+- 商品列表按 `category_id` 筛选时必须带 `business_line`（两条业务线的分类是两张表）；话费商品列表加了分类筛选和「分类 / 运营商 / 地区」列，详情显示话费分类。
+- 商品详情、后台列表、开放 API 商品列表、商户后台「商品价格」的 `category_id` / `category_name` 对话费也有值了。`CardBrandLookupService` 改名为 `App\Service\Product\ProductCategoryLookupService`，按商品批量补品牌和分类（已更新 `open-api-integration.md`）。
+- 测试：`RechargeCategoryControllerTest`、`ProductControllerTest::testRechargeCategoryIsRequiredValidatedFilteredAndReturned`、`OpenApi\ProductControllerTest`。
 
 **云存储与商品图片**（2026-11-20）：
 - **系统设置 - 云存储**：`GET/PUT /admin/storage-settings`、`POST /admin/storage-settings/test`（权限沿用 `setting.view` / `setting.manage`），后台页面 `views/system/StorageSettingView.vue`。

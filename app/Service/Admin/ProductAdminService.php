@@ -20,7 +20,7 @@ use App\Dao\SupplierProductDao;
 use App\Model\Product;
 use App\Model\ProductLevelRebate;
 use App\Service\AbstractService;
-use App\Service\Product\CardBrandLookupService;
+use App\Service\Product\ProductCategoryLookupService;
 use Hyperf\DbConnection\Db;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
@@ -132,7 +132,10 @@ class ProductAdminService extends AbstractService
     protected CardBrandAdminService $cardBrandAdminService;
 
     #[Inject]
-    protected CardBrandLookupService $cardBrandLookup;
+    protected ProductCategoryLookupService $categoryLookup;
+
+    #[Inject]
+    protected RechargeCategoryAdminService $rechargeCategoryAdminService;
 
     #[Inject]
     protected CardBrandDao $cardBrandDao;
@@ -149,14 +152,26 @@ class ProductAdminService extends AbstractService
             $this->validateStatus($status);
         }
 
-        // 按分类筛 = 这个分类下全部品牌的商品；分类下没有品牌时结果为空
-        $brandIds = $categoryId === null ? null : $this->cardBrandDao->idsInCategory($categoryId);
-        $products = $this->productDao->paginate($page, $perPage, $businessLine, $status, $brandId, $brandIds);
-        $brandInfo = $this->cardBrandLookup->infoByBrandIds($products->pluck('brand_id')->all());
+        // 话费分类直接存在商品上；卡券按分类筛 = 这个分类下全部品牌的商品（分类下没有品牌时结果为空）。
+        // 两条业务线的分类是两张表，按分类筛必须带 business_line
+        $brandIds = null;
+        $rechargeCategoryId = null;
+        if ($categoryId !== null) {
+            if ($businessLine === null) {
+                throw new HttpException(422, '按分类筛选时必须同时传 business_line');
+            }
+            if ($businessLine === 'recharge') {
+                $rechargeCategoryId = $categoryId;
+            } else {
+                $brandIds = $this->cardBrandDao->idsInCategory($categoryId);
+            }
+        }
+        $products = $this->productDao->paginate($page, $perPage, $businessLine, $status, $brandId, $brandIds, $rechargeCategoryId);
+        $categoryFields = $this->categoryLookup->fieldsByProduct($products);
 
         return [
-            'data' => $products->map(fn (Product $product) => $this->formatProduct($product, $brandInfo))->values()->all(),
-            'total' => $this->productDao->count($businessLine, $status, $brandId, $brandIds),
+            'data' => $products->map(fn (Product $product) => $this->formatProduct($product, $categoryFields))->values()->all(),
+            'total' => $this->productDao->count($businessLine, $status, $brandId, $brandIds, $rechargeCategoryId),
             'page' => $page,
             'per_page' => $perPage,
         ];
@@ -174,9 +189,9 @@ class ProductAdminService extends AbstractService
     {
         $product = $this->findOrFail($id);
 
-        $brandInfo = $this->cardBrandLookup->infoByBrandIds([$product->brand_id]);
+        $categoryFields = $this->categoryLookup->fieldsByProduct([$product]);
 
-        return $this->formatProduct($product, $brandInfo) + ['level_rebates' => $this->listLevelRebates($product->id)];
+        return $this->formatProduct($product, $categoryFields) + ['level_rebates' => $this->listLevelRebates($product->id)];
     }
 
     /**
@@ -201,6 +216,7 @@ class ProductAdminService extends AbstractService
 
         $conditionalFields = $this->resolveConditionalFields($businessLine, $data, true);
         $conditionalFields['brand_id'] = $this->resolveBrandId($businessLine, $data, true, null);
+        $conditionalFields['category_id'] = $this->resolveRechargeCategoryId($businessLine, $data, true, null);
         $goodsList = $this->productMappingAdminService->resolveGoods(
             $businessLine,
             $conditionalFields['card_type'] ?? null,
@@ -310,6 +326,12 @@ class ProductAdminService extends AbstractService
         if (array_key_exists('brand_id', $data)) {
             $attributes['brand_id'] = $this->resolveBrandId($businessLine, $data, false, $product->brand_id);
         }
+        if (array_key_exists('category_id', $data)) {
+            $attributes['category_id'] = $this->resolveRechargeCategoryId($businessLine, $data, false, $product->category_id);
+        } elseif ($businessLine !== 'recharge' && $product->category_id !== null) {
+            // 从话费改成卡券时，话费分类不再适用
+            $attributes['category_id'] = null;
+        }
 
         // 卡密 / 直充决定了要配哪种供应商商品，已经配好的映射会全部对不上
         if (array_key_exists('card_type', $attributes)
@@ -395,12 +417,10 @@ class ProductAdminService extends AbstractService
     }
 
     /**
+     * @param array<int, array{brand_name: null|string, category_id: null|int, category_name: null|string}> $categoryFields ProductCategoryLookupService::fieldsByProduct()
      * @return array<string, mixed>
      */
-    /**
-     * @param array<int, array{brand_name: string, category_id: null|int, category_name: null|string}> $brandInfo CardBrandLookupService::infoByBrandIds()
-     */
-    private function formatProduct(Product $product, array $brandInfo = []): array
+    private function formatProduct(Product $product, array $categoryFields = []): array
     {
         return [
             'id' => $product->id,
@@ -412,7 +432,7 @@ class ProductAdminService extends AbstractService
             'charge_speed' => $product->charge_speed,
             'card_type' => $product->card_type,
             'brand_id' => $product->brand_id,
-        ] + CardBrandLookupService::fieldsFor($product->brand_id, $brandInfo) + [
+        ] + ($categoryFields[$product->id] ?? ProductCategoryLookupService::EMPTY_FIELDS) + [
             'face_value' => $product->face_value,
             'sale_price' => $product->sale_price,
             'rebate_amount' => $product->rebate_amount,
@@ -559,6 +579,29 @@ class ProductAdminService extends AbstractService
         }
 
         return $this->cardBrandAdminService->assertSelectable($value, $currentBrandId);
+    }
+
+    /**
+     * 话费分类：话费新建时必填（存量商品可以先不填，编辑时补上）。卡券的分类由品牌带出，
+     * 这里不收；前端编辑卡券时不会传 category_id，传了非空值直接拒绝，免得以为改了分类。
+     *
+     * @param array<string, mixed> $data
+     */
+    private function resolveRechargeCategoryId(string $businessLine, array $data, bool $isCreate, ?int $currentCategoryId): ?int
+    {
+        $value = $data['category_id'] ?? null;
+        if ($businessLine !== 'recharge') {
+            if ($value !== null && $value !== '') {
+                throw new HttpException(422, '卡券商品的分类由品牌决定，不能直接设置 category_id');
+            }
+
+            return null;
+        }
+        if (! $isCreate && ($value === null || $value === '')) {
+            return null;
+        }
+
+        return $this->rechargeCategoryAdminService->assertSelectable($value, $currentCategoryId);
     }
 
     /**

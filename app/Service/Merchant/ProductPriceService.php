@@ -17,7 +17,7 @@ use App\Dao\ProductDao;
 use App\Model\Merchant;
 use App\Model\Product;
 use App\Service\AbstractService;
-use App\Service\Product\CardBrandLookupService;
+use App\Service\Product\ProductCategoryLookupService;
 use App\Service\Product\RebateCalculator;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
@@ -36,7 +36,7 @@ class ProductPriceService extends AbstractService
     protected ProductDao $productDao;
 
     #[Inject]
-    protected CardBrandLookupService $cardBrandLookup;
+    protected ProductCategoryLookupService $categoryLookup;
 
     #[Inject]
     protected RebateCalculator $rebateCalculator;
@@ -63,7 +63,7 @@ class ProductPriceService extends AbstractService
         $products = [];
         if ($subscribed && in_array($businessLine, self::CATALOG_BUSINESS_LINES, true)) {
             $onShelf = $this->productDao->listOnShelfByBusinessLine($businessLine);
-            $brands = $this->cardBrandLookup->infoByBrandIds($onShelf->pluck('brand_id')->all());
+            $categoryFields = $this->categoryLookup->fieldsByProduct($onShelf);
             $products = $onShelf
                 ->map(fn (Product $product) => [
                     'id' => $product->id,
@@ -74,7 +74,7 @@ class ProductPriceService extends AbstractService
                     'charge_speed' => $product->charge_speed,
                     'card_type' => $product->card_type,
                     'brand_id' => $product->brand_id,
-                ] + CardBrandLookupService::fieldsFor($product->brand_id, $brands) + [
+                ] + ($categoryFields[$product->id] ?? ProductCategoryLookupService::EMPTY_FIELDS) + [
                     'face_value' => $product->face_value,
                     'sale_price' => $product->sale_price,
                     'rebate' => $this->rebateCalculator->calculate($product, $levelId),

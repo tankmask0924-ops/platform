@@ -47,6 +47,7 @@ export const menus: MenuItem[] = [
     icon: Goods,
     children: [
       { path: '/products/recharge', title: '话费商品', icon: Box, permission: 'product.view' },
+      { path: '/products/recharge-categories', title: '话费分类', icon: CollectionTag, permission: 'product.view' },
       { path: '/products/card', title: '卡券商品', icon: Tickets, permission: 'product.view' },
       { path: '/products/brands', title: '卡券分类', icon: CollectionTag, permission: 'product.view' },
       { path: '/suppliers', title: '供应商', icon: OfficeBuilding, permission: 'supplier.view' },

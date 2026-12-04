@@ -87,6 +87,9 @@ onMounted(load)
               </template>
             </el-table-column>
             <template v-if="result.business_line === 'recharge'">
+              <el-table-column label="分类" width="110">
+                <template #default="{ row }">{{ row.category_name ?? '-' }}</template>
+              </el-table-column>
               <el-table-column label="运营商" width="80">
                 <template #default="{ row }">{{ labelOf(operatorLabels, row.operator) }}</template>
               </el-table-column>

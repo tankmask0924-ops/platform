@@ -2,7 +2,17 @@
 import { money, StatusTag, toOptions } from '@platform/shared'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
-import { type CardBrand, cardBrandApi, type Product, productApi, type ProductForm, requiredGoodsType, type SupplierGoods } from '@/api/admin'
+import {
+  type CardBrand,
+  cardBrandApi,
+  type Product,
+  productApi,
+  type ProductForm,
+  type RechargeCategory,
+  rechargeCategoryApi,
+  requiredGoodsType,
+  type SupplierGoods,
+} from '@/api/admin'
 import { cardTypeLabels, chargeSpeedLabels, mappingStatusLabels, operatorLabels, productBusinessLineLabels, supplierGoodsTypeLabels } from '@/labels'
 import ImageUpload from './ImageUpload.vue'
 import SupplierGoodsPicker from './SupplierGoodsPicker.vue'
@@ -23,6 +33,8 @@ const empty = () => ({
   charge_speed: '',
   card_type: '',
   brand_id: undefined as number | undefined,
+  /** 话费分类（卡券的分类由品牌带出，不在这里选） */
+  category_id: undefined as number | undefined,
   face_value: '',
   sale_price: '',
   rebate_amount: '0',
@@ -89,6 +101,7 @@ const rules: FormRules = {
   operator: [{ required: true, message: '请选择运营商', trigger: 'change' }],
   card_type: [{ required: true, message: '请选择卡券类型', trigger: 'change' }],
   brand_id: [{ required: true, message: '请选择卡券品牌', trigger: 'change' }],
+  category_id: [{ required: true, message: '请选择话费分类', trigger: 'change' }],
   face_value: decimal('面值'),
   sale_price: decimal('售价'),
   rebate_amount: decimal('返佣金额'),
@@ -109,8 +122,14 @@ const brandGroups = computed(() => {
   return [...groups.entries()].map(([label, items]) => ({ label, items }))
 })
 
+// 话费分类：同样只能选启用的，编辑时原来的分类停用了也要能显示
+const rechargeCategories = ref<RechargeCategory[]>([])
+const rechargeCategoryOptions = computed(() =>
+  rechargeCategories.value.filter((c) => c.status === 'active' || c.id === form.category_id),
+)
+
 async function loadBrands() {
-  brands.value = await cardBrandApi.list()
+  ;[brands.value, rechargeCategories.value] = await Promise.all([cardBrandApi.list(), rechargeCategoryApi.list()])
 }
 
 /** businessLine：从「话费商品」「卡券商品」哪个列表点的新增，就默认哪条业务线 */
@@ -132,6 +151,7 @@ function open(product?: Product, businessLine?: Product['business_line']) {
       charge_speed: product.charge_speed ?? '',
       card_type: product.card_type ?? '',
       brand_id: product.brand_id ?? undefined,
+      category_id: product.business_line === 'recharge' ? (product.category_id ?? undefined) : undefined,
       face_value: product.face_value,
       sale_price: product.sale_price,
       rebate_amount: product.rebate_amount,
@@ -165,6 +185,7 @@ async function save() {
   if (form.business_line === 'recharge') {
     data.operator = form.operator
     data.charge_speed = form.charge_speed || null
+    data.category_id = form.category_id ?? null
   } else {
     data.card_type = form.card_type
     data.brand_id = form.brand_id ?? null
@@ -254,6 +275,12 @@ async function save() {
         <ImageUpload v-model="form.image_url" />
       </el-form-item>
       <template v-if="form.business_line === 'recharge'">
+        <el-form-item label="话费分类" prop="category_id">
+          <el-select v-model="form.category_id" placeholder="请选择" filterable style="width: 260px">
+            <el-option v-for="c in rechargeCategoryOptions" :key="c.id" :value="c.id" :label="c.status === 'active' ? c.name : `${c.name}（已停用）`" />
+          </el-select>
+          <router-link :to="{ name: 'recharge-categories' }" target="_blank" class="gap-left tip-link">管理话费分类</router-link>
+        </el-form-item>
         <el-form-item label="运营商" prop="operator">
           <el-select v-model="form.operator" placeholder="请选择">
             <el-option v-for="o in toOptions(operatorLabels)" :key="o.value" :value="o.value" :label="o.label" />

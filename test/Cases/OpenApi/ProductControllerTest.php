@@ -18,6 +18,7 @@ use App\Model\MerchantBusinessSubscription;
 use App\Model\MerchantLevelBusinessRate;
 use App\Model\Product;
 use App\Model\ProductLevelRebate;
+use App\Model\RechargeCategory;
 use App\Signature\SignatureSigner;
 use HyperfTest\HttpTestCase;
 
@@ -39,6 +40,8 @@ class ProductControllerTest extends HttpTestCase
 
     private array $productLevelRebateIds = [];
 
+    private array $rechargeCategoryIds = [];
+
     protected function tearDown(): void
     {
         foreach ($this->productLevelRebateIds as $id) {
@@ -55,6 +58,9 @@ class ProductControllerTest extends HttpTestCase
             Product::destroy($id);
         }
         $this->productIds = [];
+
+        RechargeCategory::destroy($this->rechargeCategoryIds);
+        $this->rechargeCategoryIds = [];
 
         foreach ($this->merchantIds as $id) {
             MerchantBusinessSubscription::where('merchant_id', $id)->delete();
@@ -82,10 +88,13 @@ class ProductControllerTest extends HttpTestCase
         $nameB = '联通 200 元快充' . $suffix;
         $nameC = '电信 50 元快充（已下架）' . $suffix;
 
-        // 商品 A：没有单独覆盖，用等级默认 60%：0.50 × 0.60 = 0.30。
+        // 商品 A：没有单独覆盖，用等级默认 60%：0.50 × 0.60 = 0.30。带话费分类。
+        $category = RechargeCategory::create(['name' => '话费快充' . $suffix, 'sort' => 0, 'status' => 'active']);
+        $this->rechargeCategoryIds[] = $category->id;
         $this->createProduct('recharge', '0.50', 'on_shelf', [
             'name' => $nameA,
             'operator' => 'mobile',
+            'category_id' => $category->id,
         ]);
 
         // 商品 B：对该等级单独覆盖成 90%（等级默认是 60%），验证覆盖优先：1.00 × 0.90 = 0.90。
@@ -123,7 +132,9 @@ class ProductControllerTest extends HttpTestCase
         $this->assertSame('100.00', $rows[$nameA]['face_value']);
         $this->assertArrayHasKey('image_url', $rows[$nameA], '商品图片字段始终返回，没上传时为 null');
         $this->assertNull($rows[$nameA]['brand_name'], '话费没有品牌');
-        $this->assertNull($rows[$nameA]['category_name'], '话费没有分类');
+        $this->assertSame($category->id, $rows[$nameA]['category_id']);
+        $this->assertSame($category->name, $rows[$nameA]['category_name']);
+        $this->assertNull($rows[$nameB]['category_name'], '没设置分类的话费商品为 null');
         $this->assertSame('99.20', $rows[$nameA]['sale_price']);
         $this->assertSame('0.30', $rows[$nameA]['rebate']);
 
@@ -309,6 +320,7 @@ class ProductControllerTest extends HttpTestCase
             'name' => $extra['name'],
             'operator' => $extra['operator'] ?? null,
             'card_type' => $extra['card_type'] ?? null,
+            'category_id' => $extra['category_id'] ?? null,
             'face_value' => '100.00',
             'sale_price' => '99.20',
             'rebate_amount' => $rebateAmount,

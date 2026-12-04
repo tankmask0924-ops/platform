@@ -74,6 +74,7 @@
 | | `supplier_call_logs` | 调用供应商的原始请求/响应日志 |
 | 本地商品 | `products` | 话费、卡券本地商品 |
 | | `product_level_rebates` | 商品单独设置某等级返佣比例 |
+| | `recharge_categories` | 话费商品分类（只有一级） |
 | | `card_categories` | 卡券分类（第一级） |
 | | `card_brands` | 卡券品牌（第二级） |
 | | `supplier_goods` | 供应商商品库：供应商那边有哪些商品（同步写入），新增本地商品、添加映射时从这里选 |
@@ -480,6 +481,7 @@ erDiagram
 | charge_speed | varchar(16) | 否 | 话费专用：`fast` 快充 / `slow` 慢充 |
 | card_type | varchar(16) | 否 | 卡券专用：`direct` 直充 / `card_secret` 卡密 |
 | brand_id | bigint unsigned | 否 | 卡券专用：外键 `card_brands.id`。新建卡券商品必填，存量商品可为空 |
+| category_id | bigint unsigned | 否 | 话费专用：外键 `recharge_categories.id`。新建话费商品必填，存量商品可为空；卡券的分类由品牌带出，这一列为空 |
 | face_value | decimal(10,2) | 是 | 面值 |
 | sale_price | decimal(10,2) | 是 | 售价，对所有商户统一 |
 | rebate_amount | decimal(10,2) | 是 | 商品返佣金额，默认 0 |
@@ -488,6 +490,20 @@ erDiagram
 | created_at / updated_at | datetime | 是 | |
 
 索引：`(business_line, status)`。**没有任何启用的供应商映射时不能上架**（应用层在上架校验时检查，不做数据库约束）。
+
+#### `recharge_categories`
+
+话费商品分类（话费快充、话费慢充、流量……），只有一级，话费商品直接选（`products.category_id`）。运营商、快慢充、省份是商品自己的字段，不用再建成分类。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| id | bigint unsigned | 是 | 主键 |
+| name | varchar(64) | 是 | 分类名称，唯一 |
+| sort | int unsigned | 是 | 排序，小的在前，默认 0 |
+| status | varchar(16) | 是 | `active` 启用 / `disabled` 停用（停用后新建、编辑话费商品时不能新选这个分类，已有商品不受影响） |
+| created_at / updated_at | datetime | 是 | |
+
+下面有商品的分类不能删除，只能停用。
 
 #### `card_categories`
 

@@ -65,9 +65,9 @@ class ProductDao extends AbstractDao
     /**
      * @param null|array<int, int> $brandIds 只看这些品牌的商品（按卡券分类筛选时传分类下的品牌；空数组 = 没有结果）
      */
-    public function paginate(int $page, int $perPage, ?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null): Collection
+    public function paginate(int $page, int $perPage, ?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null, ?int $rechargeCategoryId = null): Collection
     {
-        return $this->filteredQuery($businessLine, $status, $brandId, $brandIds)
+        return $this->filteredQuery($businessLine, $status, $brandId, $brandIds, $rechargeCategoryId)
             ->orderByDesc('created_at')
             ->forPage($page, $perPage)
             ->get();
@@ -76,9 +76,26 @@ class ProductDao extends AbstractDao
     /**
      * @param null|array<int, int> $brandIds
      */
-    public function count(?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null): int
+    public function count(?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null, ?int $rechargeCategoryId = null): int
     {
-        return $this->filteredQuery($businessLine, $status, $brandId, $brandIds)->count();
+        return $this->filteredQuery($businessLine, $status, $brandId, $brandIds, $rechargeCategoryId)->count();
+    }
+
+    /**
+     * 每个话费分类下有几个商品，按分类 id 作键（没有商品的分类不在结果里）。
+     *
+     * @param array<int, int> $categoryIds
+     * @return array<int, int>
+     */
+    public function countByRechargeCategory(array $categoryIds): array
+    {
+        return $this->newQuery()
+            ->whereIn('category_id', $categoryIds)
+            ->groupBy('category_id')
+            ->selectRaw('category_id, count(*) as total')
+            ->pluck('total', 'category_id')
+            ->map(static fn ($total) => (int) $total)
+            ->all();
     }
 
     /**
@@ -101,9 +118,13 @@ class ProductDao extends AbstractDao
     /**
      * @param null|array<int, int> $brandIds
      */
-    private function filteredQuery(?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null): Builder
+    private function filteredQuery(?string $businessLine, ?string $status, ?int $brandId = null, ?array $brandIds = null, ?int $rechargeCategoryId = null): Builder
     {
         $query = $this->newQuery();
+
+        if ($rechargeCategoryId !== null) {
+            $query->where('category_id', $rechargeCategoryId);
+        }
 
         if ($brandId !== null) {
             $query->where('brand_id', $brandId);

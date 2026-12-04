@@ -82,6 +82,12 @@ const router = createRouter({
           meta: { title: '卡券商品' },
         },
         {
+          path: 'products/recharge-categories',
+          name: 'recharge-categories',
+          component: () => import('@/views/product/RechargeCategoryView.vue'),
+          meta: { title: '话费分类' },
+        },
+        {
           path: 'products/brands',
           name: 'card-brands',
           component: () => import('@/views/product/CardBrandView.vue'),

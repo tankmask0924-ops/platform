@@ -255,9 +255,10 @@ export interface PricedProduct {
   province: string | null
   charge_speed: string | null
   card_type: string | null
-  /** 卡券品牌和所属分类，话费为 null */
+  /** 卡券品牌，话费为 null */
   brand_id: number | null
   brand_name: string | null
+  /** 卡券是品牌所属的分类，话费是话费分类；没设置时为 null */
   category_id: number | null
   category_name: string | null
   face_value: string

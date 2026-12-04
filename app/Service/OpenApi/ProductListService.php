@@ -18,7 +18,7 @@ use App\Model\Merchant;
 use App\OpenApi\ErrorCode;
 use App\Service\AbstractService;
 use App\Service\Merchant\SubscriptionService;
-use App\Service\Product\CardBrandLookupService;
+use App\Service\Product\ProductCategoryLookupService;
 use App\Service\Product\RebateCalculator;
 use Hyperf\Di\Annotation\Inject;
 
@@ -46,7 +46,7 @@ class ProductListService extends AbstractService
     protected ProductDao $productDao;
 
     #[Inject]
-    protected CardBrandLookupService $cardBrandLookup;
+    protected ProductCategoryLookupService $categoryLookup;
 
     #[Inject]
     protected RebateCalculator $rebateCalculator;
@@ -67,7 +67,7 @@ class ProductListService extends AbstractService
         }
 
         $products = $this->productDao->listOnShelfByBusinessLine($businessLine);
-        $brands = $this->cardBrandLookup->infoByBrandIds($products->pluck('brand_id')->all());
+        $categoryFields = $this->categoryLookup->fieldsByProduct($products);
 
         $result = [];
         foreach ($products as $product) {
@@ -81,9 +81,10 @@ class ProductListService extends AbstractService
                 'charge_speed' => $product->charge_speed,
                 // 卡券专用：direct（直充，下单必传 recharge_account）/ card_secret（卡密，不传）
                 'card_type' => $product->card_type,
-                // 卡券品牌和所属分类，话费和没设置品牌的卡券为 null
+                // 卡券品牌，话费和没设置品牌的卡券为 null
                 'brand_id' => $product->brand_id,
-            ] + CardBrandLookupService::fieldsFor($product->brand_id, $brands) + [
+                // brand_name / category_id / category_name：卡券是品牌所属的分类，话费是话费分类；没设置时为 null
+            ] + ($categoryFields[$product->id] ?? ProductCategoryLookupService::EMPTY_FIELDS) + [
                 'face_value' => $product->face_value,
                 'sale_price' => $product->sale_price,
                 'rebate' => $this->rebateCalculator->calculate($product, $merchant->level_id),

@@ -250,6 +250,7 @@ onMounted(() => {
           <el-descriptions-item label="业务线">{{ labelOf(productBusinessLineLabels, product.business_line) }}</el-descriptions-item>
           <el-descriptions-item label="状态"><StatusTag :map="productStatusLabels" :value="product.status" /></el-descriptions-item>
           <template v-if="product.business_line === 'recharge'">
+            <el-descriptions-item label="话费分类">{{ product.category_name ?? '未分类' }}</el-descriptions-item>
             <el-descriptions-item label="运营商">{{ labelOf(operatorLabels, product.operator) }}</el-descriptions-item>
             <el-descriptions-item label="省份">{{ product.province ?? '全国' }}</el-descriptions-item>
             <el-descriptions-item label="充值速度">{{ product.charge_speed ? labelOf(chargeSpeedLabels, product.charge_speed) : '不限' }}</el-descriptions-item>

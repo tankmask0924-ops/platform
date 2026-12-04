@@ -4,7 +4,16 @@ import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { type CardBrand, cardBrandApi, type CardCategory, cardCategoryApi, type Product, productApi } from '@/api/admin'
+import {
+  type CardBrand,
+  cardBrandApi,
+  type CardCategory,
+  cardCategoryApi,
+  type Product,
+  productApi,
+  type RechargeCategory,
+  rechargeCategoryApi,
+} from '@/api/admin'
 import { cardTypeLabels, operatorLabels, productStatusLabels } from '@/labels'
 import ProductFormDialog from './ProductFormDialog.vue'
 
@@ -16,7 +25,8 @@ const route = useRoute()
 const list = usePagedList<Product, { business_line: string; status: string; category_id: number | ''; brand_id: number | '' }>(productApi.list, {
   business_line: props.businessLine,
   status: '',
-  category_id: '',
+  // 从「话费分类」页点商品数跳过来时带着分类
+  category_id: props.businessLine === 'recharge' && route.query.category_id ? Number(route.query.category_id) : '',
   // 从「卡券品牌」页点商品数跳过来时带着品牌
   brand_id: props.businessLine === 'card' && route.query.brand_id ? Number(route.query.brand_id) : '',
 })
@@ -24,6 +34,7 @@ const { rows, total, page, perPage, loading, filters } = list
 const formDialog = ref<InstanceType<typeof ProductFormDialog>>()
 const brands = ref<CardBrand[]>([])
 const categories = ref<CardCategory[]>([])
+const rechargeCategories = ref<RechargeCategory[]>([])
 // 品牌下拉跟着已选的分类走
 const brandsInCategory = computed(() =>
   filters.category_id === '' ? brands.value : brands.value.filter((b) => b.category_id === filters.category_id),
@@ -32,6 +43,9 @@ const brandsInCategory = computed(() =>
 async function loadBrands() {
   if (props.businessLine === 'card' && brands.value.length === 0) {
     ;[brands.value, categories.value] = await Promise.all([cardBrandApi.list(), cardCategoryApi.list()])
+  }
+  if (props.businessLine === 'recharge' && rechargeCategories.value.length === 0) {
+    rechargeCategories.value = await rechargeCategoryApi.list()
   }
 }
 
@@ -56,7 +70,7 @@ watch(
 
 function spec(row: Product): string {
   if (row.business_line === 'recharge') {
-    return [labelOf(operatorLabels, row.operator), row.province ?? '全国'].join(' / ')
+    return [row.category_name ?? '未分类', labelOf(operatorLabels, row.operator), row.province ?? '全国'].join(' / ')
   }
   return [row.category_name ?? '未分类', row.brand_name ?? '未设置品牌', labelOf(cardTypeLabels, row.card_type)].join(' / ')
 }
@@ -89,6 +103,16 @@ onMounted(() => {
         {{ props.businessLine === 'card' ? '新增卡券商品' : '新增话费商品' }}
       </el-button>
       <div class="filters">
+        <el-select
+          v-if="props.businessLine === 'recharge'"
+          v-model="filters.category_id"
+          clearable
+          placeholder="全部分类"
+          style="width: 140px"
+          @change="list.search"
+        >
+          <el-option v-for="c in rechargeCategories" :key="c.id" :value="c.id" :label="c.status === 'active' ? c.name : `${c.name}（已停用）`" />
+        </el-select>
         <template v-if="props.businessLine === 'card'">
           <el-select v-model="filters.category_id" clearable placeholder="全部分类" style="width: 140px" @change="onCategoryChange">
             <el-option v-for="c in categories" :key="c.id" :value="c.id" :label="c.status === 'active' ? c.name : `${c.name}（已停用）`" />
@@ -112,7 +136,7 @@ onMounted(() => {
         </template>
       </el-table-column>
       <el-table-column prop="name" label="名称" min-width="180" />
-      <el-table-column :label="props.businessLine === 'card' ? '分类 / 品牌 / 类型' : '运营商 / 地区'" min-width="190">
+      <el-table-column :label="props.businessLine === 'card' ? '分类 / 品牌 / 类型' : '分类 / 运营商 / 地区'" min-width="190">
         <template #default="{ row }">{{ spec(row as Product) }}</template>
       </el-table-column>
       <el-table-column label="面值" width="100" align="right">

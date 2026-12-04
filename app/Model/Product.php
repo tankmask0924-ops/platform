@@ -29,6 +29,7 @@ use Carbon\Carbon;
  * @property null|string $charge_speed
  * @property null|string $card_type
  * @property null|int $brand_id 卡券专用：card_brands.id
+ * @property null|int $category_id 话费专用：recharge_categories.id（卡券的分类由品牌带出）
  * @property string $face_value
  * @property string $sale_price
  * @property string $rebate_amount
@@ -50,6 +51,7 @@ class Product extends Model
         'charge_speed',
         'card_type',
         'brand_id',
+        'category_id',
         'face_value',
         'sale_price',
         'rebate_amount',

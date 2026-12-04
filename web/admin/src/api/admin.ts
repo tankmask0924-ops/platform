@@ -150,9 +150,10 @@ export interface Product {
   province: string | null
   charge_speed: string | null
   card_type: string | null
-  /** 卡券品牌和所属分类 */
+  /** 卡券品牌（话费为 null） */
   brand_id: number | null
   brand_name: string | null
+  /** 卡券：品牌所属的卡券分类；话费：话费分类（新建话费商品时必填） */
   category_id: number | null
   category_name: string | null
   face_value: string
@@ -168,7 +169,7 @@ export interface ProductDetail extends Product {
   level_rebates: { level_id: number; level_name: string | null; rebate_rate: string }[]
 }
 
-export type ProductForm = Partial<Omit<Product, 'id' | 'brand_name' | 'category_id' | 'category_name' | 'created_at' | 'updated_at'>> & {
+export type ProductForm = Partial<Omit<Product, 'id' | 'brand_name' | 'category_name' | 'created_at' | 'updated_at'>> & {
   /** 只在新建时传：选中的供应商商品，顺序即优先级 */
   supplier_goods_ids?: number[]
 }
@@ -235,6 +236,25 @@ export const cardCategoryApi = {
   create: (data: { name: string; sort: number }) => http.post<CardCategory>('/admin/card-categories', data),
   update: (id: number, data: Partial<{ name: string; sort: number; status: string }>) => http.put<CardCategory>(`/admin/card-categories/${id}`, data),
   remove: (id: number) => http.delete<Ok>(`/admin/card-categories/${id}`),
+}
+
+/** 话费分类（只有一级，话费商品直接选）：App\Controller\Admin\RechargeCategoryController */
+export interface RechargeCategory {
+  id: number
+  name: string
+  sort: number
+  status: 'active' | 'disabled'
+  product_count: number
+  created_at: string | null
+  updated_at: string | null
+}
+
+export const rechargeCategoryApi = {
+  list: (status?: 'active' | 'disabled') => http.get<RechargeCategory[]>('/admin/recharge-categories', status ? { status } : {}),
+  create: (data: { name: string; sort: number }) => http.post<RechargeCategory>('/admin/recharge-categories', data),
+  update: (id: number, data: Partial<{ name: string; sort: number; status: string }>) =>
+    http.put<RechargeCategory>(`/admin/recharge-categories/${id}`, data),
+  remove: (id: number) => http.delete<Ok>(`/admin/recharge-categories/${id}`),
 }
 
 /** 卡券品牌（第二级，属于一个分类）：App\Controller\Admin\CardBrandController */
