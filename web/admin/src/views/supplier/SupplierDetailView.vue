@@ -286,7 +286,7 @@ onMounted(() => {
             <el-button link type="primary" class="gap-left" @click="copyText(supplier.order_notify_url)">复制</el-button>
             <div class="muted">
               {{
-                supplier.driver === 'kasushou'
+                supplier.driver === 'kasushou' || supplier.driver === 'phonebill'
                   ? '下单时自动传给供应商，不用手动配置'
                   : '需要在供应商后台配置成这个地址（账户级回调）；地址里带令牌，不要外传'
               }}
@@ -358,7 +358,7 @@ onMounted(() => {
       </el-table>
     </el-card>
 
-    <el-card v-if="canViewGoods && supplier && supplier.driver === 'kasushou'" shadow="never">
+    <el-card v-if="canViewGoods && supplier && (supplier.driver === 'kasushou' || supplier.driver === 'phonebill')" shadow="never">
       <template #header>
         <div class="card-header">
           <span>供应商商品（同步得到，新增本地商品时从这里选）</span>

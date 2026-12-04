@@ -1,6 +1,6 @@
 # 接口开放平台（platform）
 
-面向商户的话费、卡券、电影票、快递接口开放平台：商户预存余额，通过开放 API 下单，平台按路由规则转给供应商（卡速售、芒果、云洋），赚取售价差和供应商返佣。
+面向商户的话费、卡券、电影票、快递接口开放平台：商户预存余额，通过开放 API 下单，平台按路由规则转给供应商（卡速售、phoneBill、芒果、云洋），赚取售价差和供应商返佣。
 
 - 后端：Hyperf 3.1 + PHP 8.4 + Swoole，本目录
 - 前端：商户管理后台、系统管理后台，见 [web/README.md](web/README.md)
@@ -12,7 +12,7 @@
 | [docs/requirements.md](docs/requirements.md) | 需求：业务规则、资金、返佣、订单流程、功能清单 |
 | [docs/database-design.md](docs/database-design.md) | 数据库设计（表结构以 `migrations/` 为准） |
 | [docs/modules.md](docs/modules.md) | 模块设计与开发进度 |
-| [docs/suppliers/](docs/suppliers/) | 卡速售、云洋、芒果接口要点 |
+| [docs/suppliers/](docs/suppliers/) | 卡速售、phoneBill、云洋、芒果接口要点 |
 
 ## 本地开发
 

@@ -570,7 +570,7 @@ class OrderAdminService extends AbstractService
 
         try {
             $result = $this->supplierDriverFactory->build($supplier)
-                ->queryOrder($order->order_no . '-' . $attempt->attempt_no, $order->business_line === 'card');
+                ->queryOrder($order->order_no . '-' . $attempt->attempt_no, $this->isCardSecretOrder($order));
         } catch (Throwable $e) {
             throw new HttpException(502, '查询供应商失败：' . $e->getMessage(), 0, $e);
         }

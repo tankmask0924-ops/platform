@@ -371,6 +371,8 @@ class SupplierRouterTest extends TestCase
         );
 
         $driver = Mockery::mock(KasushouDriver::class);
+        $driver->shouldReceive('callbackReply')->andReturn('ok');
+        $driver->shouldReceive('callbackExternalOrderNo')->andReturnUsing(static fn (array $payload) => $payload['external_orderno'] ?? null);
         $driver->shouldReceive('parseCallback')->once()->andReturn($result);
 
         return $driver;

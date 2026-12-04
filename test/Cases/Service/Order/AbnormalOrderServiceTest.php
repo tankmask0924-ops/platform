@@ -227,6 +227,8 @@ class AbnormalOrderServiceTest extends TestCase
     private function callbackDriver(string $externalOrderNo, UnifiedResult $result): KasushouDriver
     {
         $driver = Mockery::mock(KasushouDriver::class);
+        $driver->shouldReceive('callbackReply')->andReturn('ok');
+        $driver->shouldReceive('callbackExternalOrderNo')->andReturnUsing(static fn (array $payload) => $payload['external_orderno'] ?? null);
         $driver->shouldReceive('parseCallback')->once()->andReturn(new DriverResult(
             result: $result,
             supplierOrderNo: 'SUP-ABN',

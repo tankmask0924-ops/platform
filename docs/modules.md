@@ -11,6 +11,7 @@
 
 1. [基础设施与公共能力](#1-基础设施与公共能力)
 2. [供应商驱动 - 卡速售 2.0（话费、卡券）](#2-供应商驱动---卡速售-20话费卡券)
+   - [供应商驱动 - phoneBill（话费）](#21-供应商驱动---phonebill话费)
 3. [供应商驱动 - 云洋（快递）](#3-供应商驱动---云洋快递)
 4. [供应商驱动 - 芒果（电影票）](#4-供应商驱动---芒果电影票)
 5. [供应商路由与风控](#5-供应商路由与风控)
@@ -64,6 +65,25 @@
 > 本次新增（商品同步）：`App\Model\SupplierProduct` + `App\Dao\SupplierProductDao`（`findBySupplierAndCode()` 按供应商+供应商商品编码反查映射行；`applySync()` 是全项目唯一负责改 `cost_price` 的方法，在同一个事务里做到"改价必留痕"，不需要在每个调用方各自重复判断要不要写历史）、`App\Model\SupplierProductPriceHistory` + `App\Dao\SupplierProductPriceHistoryDao`（写一次不再更新，同 `MerchantNotifyLog`/`OrderRecharge` 模式）、`KasushouSigner::verifyProductChangeNotification()`（第三套签名作用域，只覆盖 id+time，公式是按本类既有签名家族的推断，不是文档直接给出的字符串，见方法注释）、`KasushouDriver::parseProductChangeNotification()`/`queryProductDetail()`/`syncAllProducts()`、`App\Service\Supplier\ProductSyncService`（命名不带 Kasushou，为将来云洋/芒果复用留空间）。核心安全设计：商品变更通知的签名只覆盖 id+time，通知 payload 里即便夹带价格/状态/库存也不受签名保护，可被任意篡改，所以验签通过后只当"触发信号"，权威值一律重新调 `queryProductDetail()` 查询，不直接信任通知内容——跟 `KasushouDriver::parseCallback()` 对 `card_list`/`express_list` 的处理是同一个模式。商品映射行的创建（后台"商品映射"功能）、商品变更通知的 webhook 路由/控制器、每日全量同步的 `#[Crontab]` 定时任务，均不在本次任务范围内。
 
 ---
+
+## 2.1 供应商驱动 - phoneBill（话费）
+
+依据：[phonebill.md](suppliers/phonebill.md)（上游文档是 phoneBill 项目的 `docs/api.md`）
+
+| 能力 | 驱动 | Service 接入 | 测试 | 状态 |
+|---|---|---|---|---|
+| 下单 / 查询订单 / 解析回调 / 查询余额 | ✅ `App\Supplier\Phonebill\PhonebillDriver` | ✅ 跟卡速售走同一条路由、定时查单、回调入口、余额监控、对账 | ✅ `PhonebillDriverTest`、`NotifySupplierControllerTest`（真实签名的 JSON 通知走完整个回调入口） | ✅ 2026-12-04 |
+| 撤单 | ✅ `cancelOrder()` | ✅ `OrderAdminService::cancelAtSupplier()` | ✅ | ✅ |
+| 商品同步（每日全量 + 后台手动） | ✅ `syncAllProducts()` / `queryProductDetail()` | ✅ `ProductSyncService`、建映射时查详情 | ✅ | ✅ |
+| 商品变更通知 / 售后 | — 上游没有 | — | — | 不适用 |
+
+> **抽出 `App\Supplier\RechargeSupplierDriver` 接口**（2026-12-04）：之前只有卡速售一家话费/卡券驱动，`SupplierDriverFactory::build()` 直接返回 `KasushouDriver`。
+> 接 phoneBill 时两家在这条线上的调用方式完全一样，把下单、查单、回调解析、回调应答、查余额、撤单、商品同步抽成接口，`build()` 按 `driver` 返回
+> 卡速售或 phoneBill。新增的两个方法：`callbackExternalOrderNo()`（回调里声称的单号，未验签，卡速售是 `external_orderno`、phoneBill 是
+> `merchant_order_no`）、`callbackReply()`（成功应答，卡速售 `ok`、phoneBill `success`）；`queryOrder()` 加了可选的提交时间参数（定时查单传入）。
+> 只有卡速售有的商品变更通知、售后，调用方 `instanceof KasushouDriver` 判断（不是卡速售的供应商：商品通知地址回 404、售后提示没有售后接口）。
+> 供应商后台：驱动白名单加 `phonebill`（只能挂话费），配置项 `base_url` / `app_key` / `app_secret`；供应商详情的供应商商品列表、"下单时自动传回调地址"
+> 说明对 phoneBill 也显示。顺带把后台「查询供应商」（成功订单复查）传给驱动的卡密标记改成按商品 `card_type` 判断（之前漏改的一处）。
 
 ## 3. 供应商驱动 - 云洋（快递）
 
@@ -356,7 +376,7 @@ isOverDebtWarningThreshold()` 只提供判断本身，不含任何告警动作�
 真的调用了某个供应商才更新；余额不足时订单行仍然持久化并标记 `failed`（建单必须先于
 `freeze()`，不存在"从不落一个没机会的订单"这个选项）；`order_no` 格式
 `R` + 14 位时间戳 + 6 位随机数字，撞了 `orders_order_no_unique` 有限次重试；
-`suppliers.config` 对 `kasushou` 驱动的 JSON 形状 `{"base_url","user_id","api_key"}`
+`suppliers.config` 对 `kasushou` 驱动的 JSON 形状 `{"base_url","user_id","api_key"}`，对 `phonebill` 驱动是 `{"base_url","app_key","app_secret"}`
 是本次任务定下的事实约定；`supplier_products.param_mapping` 形如
 `{"recharge_account": "<供应商侧字段名>"}`，缺失时 fallback 用 `recharge_account`
 本身；供应商回调地址（`buildSupplierNotifyUrl()`）是占位实现，真正的 `/notify/{code}`

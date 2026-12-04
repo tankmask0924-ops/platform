@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace HyperfTest\Cases\Controller;
 
+use App\Crypto\Encryptor;
 use App\Job\NotifyMerchantJob;
 use App\Model\Alert;
 use App\Model\Merchant;
@@ -23,6 +24,7 @@ use App\Model\SupplierProductPriceHistory;
 use App\OpenApi\ErrorCode;
 use App\Supplier\DriverResult;
 use App\Supplier\Kasushou\KasushouDriver;
+use App\Supplier\Phonebill\PhonebillSigner;
 use App\Supplier\SupplierDriverFactory;
 use App\Supplier\UnifiedResult;
 use Hyperf\AsyncQueue\Driver\DriverFactory;
@@ -326,6 +328,51 @@ class NotifySupplierControllerTest extends HttpTestCase
         $this->assertSame(1, Alert::where('type', Alert::TYPE_SUPPLIER_REFUND_AFTER_SUCCESS)->where('related_id', $order->id)->count());
     }
 
+    /**
+     * phoneBill 供应商：不 mock 驱动，按真实签名推一条结果通知（JSON），应答必须是 `success`，订单按通知里的结果推进；
+     * 签名不对回 403，不能回 success。
+     */
+    public function testPhonebillSignedJsonCallbackCompletesOrderAndRepliesSuccess()
+    {
+        $merchant = $this->createMerchant('90.00', '10.00');
+        $supplier = $this->createSupplier();
+        $supplier->fill([
+            'driver' => 'phonebill',
+            'config' => make(Encryptor::class)->encrypt(json_encode(['base_url' => 'https://phonebill.example.invalid', 'app_key' => 'ak_platform', 'app_secret' => 'callback-test-secret'])),
+        ])->save();
+        $order = $this->createProcessingOrder($merchant->id, $supplier->id, '10.00', '10.00');
+        $this->expectNotify(1);
+
+        $notification = [
+            'order_no' => 'PB-CB-1', 'merchant_order_no' => $order->order_no . '-1', 'product_code' => 'HF10', 'mobile' => '13800138000',
+            'operator' => 'cmcc', 'face_value' => 10, 'amount' => '9.80', 'status' => 'success', 'fail_reason' => null,
+            'created_at' => date('Y-m-d H:i:s'), 'finished_at' => date('Y-m-d H:i:s'),
+            'app_key' => 'ak_platform', 'timestamp' => time(), 'nonce' => bin2hex(random_bytes(8)),
+        ];
+        $signed = $notification + ['sign' => (new PhonebillSigner())->sign($notification, 'callback-test-secret')];
+        $url = '/notify/' . $supplier->code . '/' . $supplier->notify_token;
+
+        // phoneBill 发通知带 Content-Type: application/json（测试客户端也要显式带上才按 JSON 解析）
+        $json = static fn (array $body) => ['headers' => ['Content-Type' => 'application/json'], 'json' => $body];
+
+        $tampered = $this->client->request('POST', $url, $json(['amount' => '0.01'] + $signed));
+        $this->assertSame(403, $tampered->getStatusCode());
+        $this->assertSame('processing', $order->refresh()->status);
+
+        $response = $this->client->request('POST', $url, $json($signed));
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame('success', (string) $response->getBody());
+
+        $order->refresh();
+        $this->assertSame('success', $order->status);
+        $this->assertSame('PB-CB-1', $order->supplier_order_no);
+        $this->assertSame('9.80', $order->cost_price);
+
+        // 同一条通知重推：幂等，照样回 success
+        $again = $this->client->request('POST', $url, $json($signed));
+        $this->assertSame('success', (string) $again->getBody());
+    }
+
     public function testTamperedSignatureCallbackIsRejectedWithoutSideEffects()
     {
         $merchant = $this->createMerchant('90.00', '10.00');
@@ -466,6 +513,8 @@ class NotifySupplierControllerTest extends HttpTestCase
     private function mockDriverParseCallback(Supplier $supplier, ?DriverResult $result): void
     {
         $driver = Mockery::mock(KasushouDriver::class);
+        $driver->shouldReceive('callbackReply')->andReturn('ok');
+        $driver->shouldReceive('callbackExternalOrderNo')->andReturnUsing(static fn (array $payload) => $payload['external_orderno'] ?? null);
         $driver->shouldReceive('parseCallback')->once()->andReturn($result);
 
         $driverFactory = Mockery::mock(SupplierDriverFactory::class);

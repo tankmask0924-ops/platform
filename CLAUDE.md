@@ -9,7 +9,7 @@
 | 业务规则：资金、余额、价格、返佣、订单流程 | [docs/requirements.md](docs/requirements.md)，末尾的「决策记录」也要看 |
 | 表结构、新增迁移 | [docs/database-design.md](docs/database-design.md)，以 `migrations/` 为准 |
 | 某个模块的设计或进度 | [docs/modules.md](docs/modules.md) |
-| 某个供应商的对接（卡速售、云洋、芒果） | 对应的 [docs/suppliers/](docs/suppliers/)`*.md` |
+| 某个供应商的对接（卡速售、phoneBill、云洋、芒果） | 对应的 [docs/suppliers/](docs/suppliers/)`*.md` |
 | 对商户开放的 API：签名、接口、回调、错误码 | [docs/open-api-integration.md](docs/open-api-integration.md) |
 | 前端 | [web/README.md](web/README.md) |
 

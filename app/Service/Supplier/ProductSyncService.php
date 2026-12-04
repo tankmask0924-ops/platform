@@ -91,6 +91,10 @@ class ProductSyncService extends AbstractService
         }
 
         $driver = $this->supplierDriverFactory->build($supplier);
+        if (! $driver instanceof KasushouDriver) {
+            // 只有卡速售有商品变更通知（phoneBill 没有，商品靠每日全量同步）
+            throw new SupplierNotFoundException('ProductSyncService: supplier "' . $supplierCode . '" does not send product change notifications.');
+        }
         if (! $this->applyNotification((int) $supplier->id, $driver, $payload)) {
             throw new InvalidSupplierCallbackSignatureException(
                 'ProductSyncService: product change notification signature verification failed for supplier "' . $supplierCode . '".'

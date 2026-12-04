@@ -17,6 +17,7 @@ use App\Model\Supplier;
 use App\Service\Supplier\SupplierCallLogService;
 use App\Supplier\Kasushou\KasushouDriver;
 use App\Supplier\Mango\MangoDriver;
+use App\Supplier\Phonebill\PhonebillDriver;
 use App\Supplier\Yunyang\YunyangDriver;
 use Hyperf\Di\Annotation\Inject;
 use RuntimeException;
@@ -28,8 +29,8 @@ use RuntimeException;
  * 多驱动工厂抽象。云洋驱动落地后重新量过一次，两家同形状的只有 queryBalance() 一个方法，
  * 理由见那边的类注释。
  *
- * **两个驱动分成两个方法建，不是一个 build() 返回联合类型**：`build()` 是话费/卡券
- * （卡速售）那条线，六个调用方全都只会用卡速售的方法；`buildYunyang()` 是快递那条线。
+ * **按业务线分方法建，不是一个 build() 返回联合类型**：`build()` 是话费/卡券那条线（卡速售、phoneBill，
+ * 返回 App\Supplier\RechargeSupplierDriver）；`buildYunyang()` 是快递那条线，`buildMango()` 是电影票。
  * 合成一个方法就得把返回类型放宽成联合类型或接口，那六个调用方立刻要 instanceof 收窄，
  * 换来的类型正确性还不如现在直白（两家驱动同形状的只有 queryBalance()，量过的结果见
  * App\Supplier\Kasushou\KasushouDriver 类注释）。等快递订单流程有了自己的路由层、
@@ -55,11 +56,16 @@ class SupplierDriverFactory
     #[Inject]
     protected SupplierCallLogService $callLogService;
 
-    public function build(Supplier $supplier): KasushouDriver
+    /**
+     * 话费、卡券供应商驱动（卡速售、phoneBill），调用方只认 RechargeSupplierDriver 接口；
+     * 要用卡速售独有的能力（商品变更通知、售后）时自己 instanceof KasushouDriver。
+     */
+    public function build(Supplier $supplier): RechargeSupplierDriver
     {
         return match ($supplier->driver) {
             'kasushou' => $this->buildKasushouDriver($supplier),
-            default => throw new RuntimeException('RechargeOrderPlacementService: unsupported supplier driver "' . $supplier->driver . '" (only kasushou is implemented so far).'),
+            'phonebill' => $this->buildPhonebillDriver($supplier),
+            default => throw new RuntimeException('SupplierDriverFactory: unsupported recharge supplier driver "' . $supplier->driver . '".'),
         };
     }
 
@@ -138,6 +144,28 @@ class SupplierDriverFactory
         }
 
         return $config;
+    }
+
+    /**
+     * phoneBill 话费。`suppliers.config` 密文解密后的 JSON 形状：
+     * `{"base_url": "https://上游域名（不含 /open/v1）", "app_key": "...", "app_secret": "..."}`。
+     */
+    private function buildPhonebillDriver(Supplier $supplier): PhonebillDriver
+    {
+        $config = $this->decodeConfig($supplier);
+
+        return new PhonebillDriver(
+            (string) ($config['base_url'] ?? ''),
+            (string) ($config['app_key'] ?? ''),
+            (string) ($config['app_secret'] ?? ''),
+            fn (string $action, array $request, array $response, int $durationMs) => $this->callLogService->record(
+                (int) $supplier->id,
+                $action,
+                $request,
+                $response,
+                $durationMs
+            ),
+        );
     }
 
     private function buildKasushouDriver(Supplier $supplier): KasushouDriver

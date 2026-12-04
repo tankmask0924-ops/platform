@@ -21,8 +21,8 @@ use App\Model\Order;
 use App\Model\ReconciliationDiff;
 use App\Service\AbstractService;
 use App\Supplier\DriverResult;
-use App\Supplier\Kasushou\KasushouDriver;
 use App\Supplier\Mango\MangoDriver;
+use App\Supplier\RechargeSupplierDriver;
 use App\Supplier\SupplierDriverFactory;
 use App\Supplier\UnifiedResult;
 use Hyperf\Coroutine\Parallel;
@@ -192,7 +192,7 @@ class ReconciliationService extends AbstractService
     /**
      * 比一笔订单。返回 `reachable=false` 表示这笔没能拿到供应商记录（不产生差异行）。
      *
-     * @param array<int, null|KasushouDriver|MangoDriver> $drivers 供应商 id => 驱动（建不起来的是 null）
+     * @param array<int, null|MangoDriver|RechargeSupplierDriver> $drivers 供应商 id => 驱动（建不起来的是 null）
      * @param array<int, null|string> $platformRebates 电影票订单 id => 平台记录的供应商返佣
      * @return array{reachable: bool, rows: list<array<string, mixed>>, rebate_checked?: bool,
      *     rebate_rows?: list<array<string, mixed>>}
@@ -263,10 +263,10 @@ class ReconciliationService extends AbstractService
     }
 
     /**
-     * 按业务线查供应商侧的这笔订单。话费、卡券按 `平台订单号-尝试序号` 查卡速售，电影票按芒果单号查芒果。
+     * 按业务线查供应商侧的这笔订单。话费、卡券按 `平台订单号-尝试序号` 查（卡速售、phoneBill），电影票按芒果单号查芒果。
      * 返回 null 表示没有可以拿去查的单号（驱动建不起来、没有尝试记录、没拿到芒果单号）。
      *
-     * @param null|KasushouDriver|MangoDriver $driver
+     * @param null|MangoDriver|RechargeSupplierDriver $driver
      */
     private function querySupplier(Order $order, mixed $driver): ?DriverResult
     {
@@ -279,7 +279,7 @@ class ReconciliationService extends AbstractService
         }
 
         $attempt = $this->orderAttemptDao->findLatestForOrder((int) $order->id);
-        if (! $driver instanceof KasushouDriver || $attempt === null) {
+        if (! $driver instanceof RechargeSupplierDriver || $attempt === null) {
             // 供应商被删/配置坏了（ensureDrivers 已记过日志），或者订单上挂了
             // supplier_id 却没有尝试记录——都没有可比对的供应商单号
             return null;
@@ -406,7 +406,7 @@ class ReconciliationService extends AbstractService
      * 按供应商的驱动类型建：卡速售（话费、卡券）、芒果（电影票）。
      *
      * @param list<int> $supplierIds
-     * @param array<int, null|KasushouDriver|MangoDriver> $drivers
+     * @param array<int, null|MangoDriver|RechargeSupplierDriver> $drivers
      */
     private function ensureDrivers(array $supplierIds, array &$drivers): void
     {

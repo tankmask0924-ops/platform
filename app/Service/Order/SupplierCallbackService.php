@@ -68,7 +68,8 @@ use Hyperf\Logger\LoggerFactory;
  * 资金层面还有 `BalanceService` 的唯一索引。
  *
  * 【返回值是驱动特定的裸文本，不是这个代码库其它地方常见的 {code,message,data}
- * 信封】kasushou.md 要求回调响应体必须是字面字符串 `ok` 才算"平台已接收"，否则
+ * 信封】成功应答由驱动给出（RechargeSupplierDriver::callbackReply()：卡速售 `ok`、phoneBill `success`）。
+ * 下面是最初只有卡速售时的说明：kasushou.md 要求回调响应体必须是字面字符串 `ok` 才算"平台已接收"，否则
  * 供应商会按文档描述的间隔重试。这是供应商单方面定义的响应契约，跟
  * `App\Controller\OpenApi\*` 那一侧 `{code,message,data}` 的信封完全不是一回事，
  * 也不应该被混着用。**这里把 `'ok'` 直接硬编码在本类里，是因为目前只有卡速售一个
@@ -87,13 +88,6 @@ use Hyperf\Logger\LoggerFactory;
  */
 class SupplierCallbackService extends AbstractService
 {
-    /**
-     * kasushou.md 对回调成功响应体的字面要求。见类注释"驱动特定裸文本"一节，
-     * 目前只有卡速售一个驱动，暂不为它单独建一层"驱动声明自己的成功回复文本"
-     * 的抽象。
-     */
-    private const KASUSHOU_SUCCESS_REPLY = 'ok';
-
     private const TERMINAL_STATUSES = ['success', 'failed'];
 
     #[Inject]
@@ -145,8 +139,11 @@ class SupplierCallbackService extends AbstractService
 
         $driver = $this->supplierDriverFactory->build($supplier);
 
+        // 成功应答各家规定不同（卡速售 ok、phoneBill success），由驱动给出
+        $reply = $driver->callbackReply();
+
         // 未验签的单号只用来选择解析方式，不据此做任何状态变更
-        $claimed = $this->findOrderByExternalOrderNo($payload['external_orderno'] ?? null);
+        $claimed = $this->findOrderByExternalOrderNo($driver->callbackExternalOrderNo($payload));
 
         $result = $driver->parseCallback($payload, $headers, $claimed !== null && $this->supplierRouter->isCardSecretOrder($claimed));
         if ($result === null) {
@@ -176,11 +173,11 @@ class SupplierCallbackService extends AbstractService
             // 全额退款自动处理、部分退款告警转人工；仍是成功的（重推同一个回调）什么都不做
             $this->refundAfterSuccessService->handle($order, $result);
 
-            return self::KASUSHOU_SUCCESS_REPLY;
+            return $reply;
         }
         if (in_array($order->status, self::TERMINAL_STATUSES, true)) {
             // 订单已经是终态：供应商重试同一个回调，或者别的路径已经先一步推进了。
-            return self::KASUSHOU_SUCCESS_REPLY;
+            return $reply;
         }
 
         $latest = $this->orderAttemptDao->findLatestForOrder($order->id);
@@ -193,13 +190,13 @@ class SupplierCallbackService extends AbstractService
                     'latest_attempt_no' => $latest->attempt_no,
                 ]);
 
-                return self::KASUSHOU_SUCCESS_REPLY;
+                return $reply;
             }
         }
 
         $this->supplierRouter->applyAttemptResult($order, $latest, $result, (int) $supplier->id);
 
-        return self::KASUSHOU_SUCCESS_REPLY;
+        return $reply;
     }
 
     private function findOrderByExternalOrderNo(mixed $externalOrderNo): ?Order

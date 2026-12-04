@@ -23,6 +23,7 @@ use App\Model\AftersaleDispute;
 use App\Model\Supplier;
 use App\Service\AbstractService;
 use App\Service\Supplier\SupplierNotifyAddressService;
+use App\Supplier\Kasushou\KasushouDriver;
 use App\Supplier\SupplierDriverFactory;
 use Carbon\Carbon;
 use Hyperf\Di\Annotation\Inject;
@@ -106,6 +107,9 @@ class DisputeSupplierAftersaleService extends AbstractService
         } catch (Throwable $e) {
             throw new HttpException(502, '供应商「' . $supplier->name . '」的接口配置读取失败，请到供应商管理检查配置', 0, $e);
         }
+        if (! $driver instanceof KasushouDriver) {
+            throw new HttpException(409, '这家供应商没有售后接口，请人工核实');
+        }
         try {
             $outcome = $driver->submitAftersale(
                 $order->order_no . '-' . $attempt->attempt_no,
@@ -149,7 +153,11 @@ class DisputeSupplierAftersaleService extends AbstractService
         if ($supplier->driver !== 'kasushou') {
             throw new CallbackOrderNotFoundException('this supplier has no aftersale callback');
         }
-        $callback = $this->supplierDriverFactory->build($supplier)->parseAftersaleCallback($payload);
+        $driver = $this->supplierDriverFactory->build($supplier);
+        if (! $driver instanceof KasushouDriver) {
+            throw new CallbackOrderNotFoundException('this supplier has no aftersale callback');
+        }
+        $callback = $driver->parseAftersaleCallback($payload);
         if ($callback === null) {
             throw new InvalidSupplierCallbackSignatureException('kasushou aftersale callback signature mismatch');
         }

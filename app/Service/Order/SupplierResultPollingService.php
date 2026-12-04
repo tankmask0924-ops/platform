@@ -128,7 +128,12 @@ class SupplierResultPollingService extends AbstractService
         }
 
         $result = $this->supplierDriverFactory->build($supplier)
-            ->queryOrder($order->order_no . '-' . $attempt->attempt_no, $this->supplierRouter->isCardSecretOrder($order));
+            ->queryOrder(
+                $order->order_no . '-' . $attempt->attempt_no,
+                $this->supplierRouter->isCardSecretOrder($order),
+                // 提交时间：刚提交不久就"查不到"可能是下单请求还在路上，驱动据此决定要不要先不判失败
+                $attempt->created_at?->getTimestamp()
+            );
 
         // 查询期间可能已经有回调推进了订单或切到了下一家
         $order->refresh();

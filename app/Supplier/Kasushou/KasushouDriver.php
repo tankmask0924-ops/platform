@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace App\Supplier\Kasushou;
 
 use App\Supplier\DriverResult;
+use App\Supplier\RechargeSupplierDriver;
 use App\Supplier\UnifiedResult;
 use Closure;
 use GuzzleHttp\ClientInterface;
@@ -44,6 +45,9 @@ use RuntimeException;
  * external_orderno（`订单号-尝试序号`），而且超时的异常单平台可能根本没拿到过 ordersn，
  * 所以这两个方法先用订单详情接口按 external_orderno 查出 ordersn 再发请求。
  *
+ * 【接口】话费、卡券这条线的共同能力抽成了 App\Supplier\RechargeSupplierDriver（接入第二家话费供应商
+ * phoneBill 时抽的）。下面这段是当时为什么没有给所有业务线建一个统一接口——快递、电影票的驱动仍然各管各的。
+ *
  * 【是否需要一个正式的 DriverInterface？仍然暂不引入，但理由已经从"猜"变成"量过了"】
  * 原先的判断是：只有一个驱动实现，抽接口容易抽错，等第二个驱动落地再说。
  * 2026-09-21 云洋驱动（App\Supplier\Yunyang\YunyangDriver）落地之后量的结果是——
@@ -62,7 +66,7 @@ use RuntimeException;
  * Hyperf\Guzzle\ClientFactory 建一个真实 Guzzle 客户端；单测里全部换成 Mockery 双重，
  * 不发真实网络请求。
  */
-class KasushouDriver
+class KasushouDriver implements RechargeSupplierDriver
 {
     /** 订单提交接口 */
     private const PATH_ORDER_CREATE = '/api/v1/order/buy';
@@ -206,8 +210,10 @@ class KasushouDriver
      * （对应 placeOrder 400 之后"查不到订单"的场景）。
      * 返回了订单但没有一条是这个 external_orderno：拿不准，结果未知。
      * 查到订单：按 KasushouStatusMapper 映射状态码。
+     *
+     * $submittedAt 用不上：卡速售"查不到"只在下单返回 400 后立即回查时出现，那时下单请求已经有了结果。
      */
-    public function queryOrder(string $externalOrderNo, bool $isCardProduct = false): DriverResult
+    public function queryOrder(string $externalOrderNo, bool $isCardProduct = false, ?int $submittedAt = null): DriverResult
     {
         $lookup = $this->lookupOrder($externalOrderNo);
 
@@ -396,6 +402,21 @@ class KasushouDriver
         }
 
         return $this->queryOrder($externalOrderNo, $isCardProduct);
+    }
+
+    public function callbackExternalOrderNo(array $payload): ?string
+    {
+        $value = $payload['external_orderno'] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * kasushou.md：回调成功响应体必须是字面字符串 `ok`，否则按 5/10/15/20/25 分钟重试。
+     */
+    public function callbackReply(): string
+    {
+        return 'ok';
     }
 
     /**

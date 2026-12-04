@@ -63,6 +63,11 @@ export const driverConfigFields: Record<string, { key: string; label: string; se
     { key: 'user_id', label: '商户编号 user_id' },
     { key: 'api_key', label: '密钥 api_key', secret: true },
   ],
+  phonebill: [
+    { key: 'base_url', label: '平台域名（不含 /open/v1）' },
+    { key: 'app_key', label: 'AppKey' },
+    { key: 'app_secret', label: 'AppSecret', secret: true },
+  ],
   yunyang: [
     { key: 'base_url', label: '接口地址（必须 https）' },
     { key: 'app_id', label: 'appid' },
@@ -79,6 +84,7 @@ export const driverConfigFields: Record<string, { key: string; label: string; se
 
 export const driverLabels: LabelMap = {
   kasushou: { label: '卡速售 2.0' },
+  phonebill: { label: 'phoneBill 话费' },
   yunyang: { label: '云洋快递' },
   mango: { label: '芒果电影' },
 }
@@ -86,6 +92,7 @@ export const driverLabels: LabelMap = {
 /** 驱动能用于哪些业务线，跟后端 SupplierAdminService::DRIVER_BUSINESS_LINES 一致 */
 export const driverBusinessLines: Record<string, string[]> = {
   kasushou: ['recharge', 'card'],
+  phonebill: ['recharge'],
   yunyang: ['express'],
   mango: ['movie'],
 }

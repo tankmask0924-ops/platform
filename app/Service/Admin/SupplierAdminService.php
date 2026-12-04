@@ -47,6 +47,8 @@ class SupplierAdminService extends AbstractService
      */
     private const DRIVER_BUSINESS_LINES = [
         'kasushou' => ['recharge', 'card'],
+        // phoneBill 只卖话费
+        'phonebill' => ['recharge'],
         'yunyang' => ['express'],
         'mango' => ['movie'],
     ];

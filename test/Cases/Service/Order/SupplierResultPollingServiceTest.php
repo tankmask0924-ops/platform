@@ -98,7 +98,8 @@ class SupplierResultPollingServiceTest extends TestCase
         $driver = Mockery::mock(KasushouDriver::class);
         $driver->shouldReceive('queryOrder')
             ->once()
-            ->with($order->order_no . '-1', false)
+            // 第三个参数是这次尝试的提交时间，驱动据此判断"查不到"要不要先不判失败
+            ->with($order->order_no . '-1', false, Mockery::type('int'))
             ->andReturn(new DriverResult(result: UnifiedResult::Success, supplierOrderNo: 'SUP-Q-1', actualCost: '7.90'));
         $this->bindDrivers([$supplierA->id => $driver]);
         $this->expectNotify(1);

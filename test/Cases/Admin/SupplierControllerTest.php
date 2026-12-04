@@ -109,6 +109,35 @@ class SupplierControllerTest extends HttpTestCase
         $this->assertSame($config, $decrypted);
     }
 
+    /**
+     * phoneBill 只卖话费：挂在话费下可以建，挂在卡券下拒绝；AppSecret 加密存储、详情里打码。
+     */
+    public function testPhonebillDriverIsRechargeOnlyAndSecretIsMasked()
+    {
+        $token = $this->loginAs($this->createAdminWithPermissions([self::MANAGE_PERMISSION_CODE, 'supplier.view']));
+        $payload = [
+            'name' => 'phoneBill',
+            'code' => 'phonebill_' . uniqid(),
+            'driver' => 'phonebill',
+            'business_line' => 'card',
+            'config' => ['base_url' => 'https://pb.example.com', 'app_key' => 'ak_platform', 'app_secret' => self::SECRET_VALUE],
+        ];
+
+        $this->assertSame(422, $this->jsonRequest('POST', '/admin/suppliers', $token, $payload)->getStatusCode());
+
+        $payload['business_line'] = 'recharge';
+        $response = $this->jsonRequest('POST', '/admin/suppliers', $token, $payload);
+        $body = json_decode((string) $response->getBody(), true);
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->supplierIds[] = $body['id'];
+
+        $raw = Supplier::query()->find($body['id']);
+        $this->assertStringNotContainsString(self::SECRET_VALUE, $raw->config);
+        $detail = json_decode((string) $this->client->request('GET', '/admin/suppliers/' . $body['id'], ['headers' => ['Authorization' => 'Bearer ' . $token]])->getBody(), true);
+        $this->assertSame('******', $detail['config']['app_secret']);
+        $this->assertSame('https://pb.example.com', $detail['config']['base_url']);
+    }
+
     public function testCreateWithUnknownDriverReturns422()
     {
         $token = $this->loginAs($this->createAdminWithPermissions([self::MANAGE_PERMISSION_CODE]));

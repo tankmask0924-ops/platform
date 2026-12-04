@@ -474,7 +474,7 @@ class OrderControllerTest extends HttpTestCase
 
         // 同一个用例里服务只构造一次，换绑 mock 不生效，所以一个 mock 按顺序给两次结果
         $driver = Mockery::mock(KasushouDriver::class);
-        $driver->shouldReceive('queryOrder')->twice()->with($order->order_no . '-1', true)->andReturn(
+        $driver->shouldReceive('queryOrder')->twice()->with($order->order_no . '-1', true, Mockery::any())->andReturn(
             new DriverResult(result: UnifiedResult::Processing),
             new DriverResult(
                 result: UnifiedResult::Success,
