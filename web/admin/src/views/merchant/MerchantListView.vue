@@ -163,16 +163,16 @@ onMounted(async () => {
 
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column label="名称" min-width="160">
+      <el-table-column label="名称" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
-          <div>{{ row.name ?? '-' }}</div>
+          <div class="ellipsis">{{ row.name ?? '-' }}</div>
           <div class="muted">{{ labelOf(merchantTypeLabels, row.type) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="手机号 / 邮箱" min-width="180">
+      <el-table-column label="手机号 / 邮箱" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
-          <div>{{ row.phone ?? '-' }}</div>
-          <div v-if="row.email" class="muted">{{ row.email }}</div>
+          <div class="ellipsis">{{ row.phone ?? '-' }}</div>
+          <div v-if="row.email" class="muted ellipsis">{{ row.email }}</div>
         </template>
       </el-table-column>
       <el-table-column label="可用余额" width="130" align="right">
@@ -196,7 +196,7 @@ onMounted(async () => {
       <el-table-column label="等级" width="100">
         <template #default="{ row }">{{ levelName(row.level_id) }}</template>
       </el-table-column>
-      <el-table-column label="登录验证" width="90">
+      <el-table-column label="登录验证" width="100">
         <template #default="{ row }">{{ row.sms_login_enabled ? '短信' : '密码' }}</template>
       </el-table-column>
       <el-table-column prop="created_at" label="注册时间" width="170" />
@@ -205,7 +205,7 @@ onMounted(async () => {
           <el-button link type="primary" @click="open(row.id)">{{ row.status === 'pending' ? '审核' : '详情' }}</el-button>
           <el-button v-if="canCredit" link type="primary" @click="setCredit(row as Merchant)">授信</el-button>
           <el-button v-if="canFunding" link type="primary" @click="openReceiving(row as Merchant)">收款配置</el-button>
-          <el-dropdown v-if="canManage" trigger="click" @command="(c: string) => onCommand(c, row as Merchant)">
+          <el-dropdown v-if="canManage" class="more" trigger="click" @command="(c: string) => onCommand(c, row as Merchant)">
             <el-button link type="primary">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -272,6 +272,18 @@ onMounted(async () => {
 
 .negative {
   color: #f56c6c;
+}
+
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* el-dropdown 是 inline-flex，跟旁边的链接按钮基线不一致会往上飘；间距也补成和按钮之间一样的 12px */
+.more {
+  margin-left: 12px;
+  vertical-align: middle;
 }
 
 .section {
