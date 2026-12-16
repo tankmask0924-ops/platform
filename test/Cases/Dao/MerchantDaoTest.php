@@ -27,7 +27,7 @@ class MerchantDaoTest extends TestCase
     protected function tearDown(): void
     {
         if ($this->merchantId !== null) {
-            Merchant::destroy($this->merchantId);
+            Merchant::withTrashed()->whereKey($this->merchantId)->forceDelete();
             $this->merchantId = null;
         }
 

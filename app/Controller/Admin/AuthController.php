@@ -52,6 +52,21 @@ class AuthController extends AbstractController
         return $this->authService->login($username, $password);
     }
 
+    /**
+     * 两步登录的第二步：ticket + 短信验证码换 token。
+     */
+    #[PostMapping(path: 'login/verify')]
+    public function verifyLogin(): array
+    {
+        return $this->authService->verifyLogin((string) $this->request->input('ticket', ''), (string) $this->request->input('code', ''));
+    }
+
+    #[PostMapping(path: 'login/resend')]
+    public function resendLoginCode(): array
+    {
+        return $this->authService->resendLoginCode((string) $this->request->input('ticket', ''));
+    }
+
     #[Middleware(AdminAuthMiddleware::class)]
     #[GetMapping(path: 'me')]
     public function me(): array

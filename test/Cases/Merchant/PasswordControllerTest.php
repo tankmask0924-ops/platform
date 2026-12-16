@@ -34,7 +34,7 @@ class PasswordControllerTest extends HttpTestCase
     {
         foreach ($this->merchantIds as $id) {
             $this->redis()->del("merchant:pwd_reset:code:{$id}");
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 

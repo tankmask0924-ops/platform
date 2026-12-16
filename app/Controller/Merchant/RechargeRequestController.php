@@ -45,12 +45,8 @@ class RechargeRequestController extends AbstractController
     #[PostMapping(path: '')]
     public function submit(): array
     {
-        return $this->rechargeRequestService->submit(
-            $this->currentMerchant(),
-            $this->request->input('amount'),
-            $this->request->input('proof_image'),
-            $this->request->input('transfer_no')
-        );
+        // amount / proof_image / transfer_no / payer_account_id / receiving_account_id / paid_at / remark
+        return $this->rechargeRequestService->submit($this->currentMerchant(), $this->request->all());
     }
 
     #[Middleware(MerchantAuthMiddleware::class)]

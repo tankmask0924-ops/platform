@@ -13,11 +13,18 @@ declare(strict_types=1);
 namespace App\Service\Admin;
 
 use App\Crypto\Encryptor;
+use App\Dao\AdminOperationLogDao;
+use App\Dao\AftersaleDisputeDao;
 use App\Dao\MerchantBalanceLogDao;
 use App\Dao\MerchantDao;
 use App\Dao\MerchantLevelDao;
+use App\Dao\MerchantOnlinePaymentDao;
 use App\Dao\MerchantQualificationDao;
 use App\Dao\MerchantRateLimitDao;
+use App\Dao\MerchantRebateDao;
+use App\Dao\MerchantRechargeRequestDao;
+use App\Dao\OrderDao;
+use App\Model\AdminUser;
 use App\Model\Merchant;
 use App\Model\MerchantBalanceLog;
 use App\Model\MerchantQualification;
@@ -58,6 +65,14 @@ class MerchantAdminService extends AbstractService
      */
     private const TOGGLEABLE_STATUSES = ['active', 'disabled'];
 
+    private const LIST_STATUSES = ['pending', 'active', 'rejected', 'disabled'];
+
+    private const MAX_CREDIT_LIMIT = '10000000';
+
+    private const MIN_PASSWORD_LENGTH = 8;
+
+    private const MODULE = 'merchant';
+
     #[Inject]
     protected MerchantDao $merchantDao;
 
@@ -88,29 +103,145 @@ class MerchantAdminService extends AbstractService
     #[Inject]
     protected SubscriptionService $subscriptionService;
 
+    #[Inject]
+    protected AdminOperationLogDao $operationLogDao;
+
+    #[Inject]
+    protected OrderDao $orderDao;
+
+    #[Inject]
+    protected MerchantRechargeRequestDao $rechargeRequestDao;
+
+    #[Inject]
+    protected MerchantOnlinePaymentDao $onlinePaymentDao;
+
+    #[Inject]
+    protected MerchantRebateDao $merchantRebateDao;
+
+    #[Inject]
+    protected AftersaleDisputeDao $disputeDao;
+
     /**
+     * 商户列表，可按关键字（ID、手机号、邮箱、资质里的公司名称 / 姓名）和状态筛。已删除的商户不显示。
+     *
+     * @param array{keyword?: mixed, status?: mixed} $query
      * @return array{data: array<int, array<string, mixed>>, total: int, page: int, per_page: int}
      */
-    public function list(int $page, int $perPage): array
+    public function list(int $page, int $perPage, array $query = []): array
     {
-        $merchants = $this->merchantDao->paginate($page, $perPage);
+        $filters = [];
+        $keyword = is_string($query['keyword'] ?? null) ? trim($query['keyword']) : '';
+        if ($keyword !== '') {
+            $filters['keyword'] = mb_substr($keyword, 0, 64);
+            $filters['merchant_ids'] = $this->merchantQualificationDao->merchantIdsByName($filters['keyword']);
+        }
+        $status = is_string($query['status'] ?? null) ? $query['status'] : '';
+        if (in_array($status, self::LIST_STATUSES, true)) {
+            $filters['status'] = $status;
+        }
 
-        $data = $merchants->map(static fn ($merchant) => [
+        $merchants = $this->merchantDao->paginate($page, $perPage, $filters);
+        $names = $this->merchantQualificationDao->latestNames($merchants->pluck('id')->map(static fn ($id) => (int) $id)->all());
+
+        $data = $merchants->map(fn (Merchant $merchant) => [
             'id' => $merchant->id,
+            'name' => $names[$merchant->id] ?? null,
             'type' => $merchant->type,
             'phone' => $merchant->phone,
             'email' => $merchant->email,
             'status' => $merchant->status,
             'level_id' => $merchant->level_id,
+            'available_balance' => $merchant->available_balance,
+            'frozen_balance' => $merchant->frozen_balance,
+            'credit_limit' => $this->balanceService->creditLimit($merchant),
+            'spendable_balance' => $this->balanceService->spendable($merchant),
+            'app_key_generated' => $merchant->app_key !== null,
+            'sms_login_enabled' => (bool) $merchant->sms_login_enabled,
             'created_at' => $merchant->created_at?->toDateTimeString(),
         ])->values()->all();
 
         return [
             'data' => $data,
-            'total' => $this->merchantDao->count(),
+            'total' => $this->merchantDao->count($filters),
             'page' => $page,
             'per_page' => $perPage,
         ];
+    }
+
+    /**
+     * 设置授信额度（0 ~ 1000 万，最多两位小数）。只改额度，不写资金流水，记操作日志。
+     * 调低到比当前欠款还少也允许：已有欠款不动，还到授信线以上之前不能下单（BalanceService::isSuspended()）。
+     *
+     * @return array{credit_limit: string, spendable_balance: string}
+     */
+    public function setCredit(AdminUser $operator, int $merchantId, mixed $amount, ?string $ip): array
+    {
+        $amount = is_int($amount) || is_float($amount) ? (string) $amount : (is_string($amount) ? trim($amount) : '');
+        if (preg_match('/^\d{1,8}(\.\d{1,2})?$/', $amount) !== 1 || bccomp($amount, self::MAX_CREDIT_LIMIT, 2) > 0) {
+            throw new HttpException(422, '授信额度为 0 ~ 10000000 元，最多两位小数');
+        }
+        $amount = bcadd($amount, '0', 2);
+
+        return Db::transaction(function () use ($operator, $merchantId, $amount, $ip) {
+            $merchant = $this->merchantDao->lockActiveForUpdate($merchantId) ?? throw new HttpException(404, '商户不存在');
+            $before = $this->balanceService->creditLimit($merchant);
+            if (bccomp($before, $amount, 2) !== 0) {
+                $merchant->fill(['credit_limit' => $amount])->save();
+                $this->operationLogDao->record($operator->id, self::MODULE, 'set_credit_limit', 'merchant', $merchant->id, ['credit_limit' => $before], ['credit_limit' => $amount], $ip);
+            }
+
+            return [
+                'credit_limit' => $amount,
+                'spendable_balance' => $this->balanceService->spendable($merchant),
+            ];
+        });
+    }
+
+    /**
+     * 管理员给商户重置登录密码，之前的登录立即失效（token 里带了密码版本）。
+     */
+    public function resetPassword(AdminUser $operator, int $merchantId, mixed $password, ?string $ip): void
+    {
+        $merchant = $this->findMerchantOrFail($merchantId);
+        $password = is_string($password) ? $password : '';
+        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            throw new HttpException(422, '新密码长度至少 ' . self::MIN_PASSWORD_LENGTH . ' 位');
+        }
+        $merchant->fill(['password' => password_hash($password, PASSWORD_BCRYPT)])->save();
+        $this->operationLogDao->record($operator->id, self::MODULE, 'reset_merchant_password', 'merchant', $merchant->id, null, ['phone' => $merchant->phone, 'email' => $merchant->email], $ip);
+    }
+
+    /**
+     * 删除商户（软删除）。要求：可用余额、冻结余额都是 0，没有处理中 / 异常的订单、待审核的充值申请、
+     * 未到账的支付宝转账单、待到账的返佣、处理中的售后争议。在事务里锁住商户行再检查。
+     *
+     * 删除后：商户后台登录、开放接口都找不到这个商户；手机号、邮箱可以重新注册；订单、资金流水、返佣、登录日志里
+     * 还能查到它（MerchantDao::findMany() 会带上已删除的）。
+     */
+    public function delete(AdminUser $operator, int $merchantId, ?string $ip): void
+    {
+        Db::transaction(function () use ($operator, $merchantId, $ip) {
+            $merchant = $this->merchantDao->lockActiveForUpdate($merchantId) ?? throw new HttpException(404, '商户不存在');
+            if (bccomp($merchant->available_balance, '0', 2) !== 0 || bccomp($merchant->frozen_balance, '0', 2) !== 0) {
+                throw new HttpException(409, '商户余额不为 0（可用 ' . $merchant->available_balance . ' 元、冻结 ' . $merchant->frozen_balance . ' 元），请先调账到 0 再删除');
+            }
+            $blockers = [
+                '处理中或异常的订单' => $this->orderDao->existsUnfinishedForMerchant($merchant->id),
+                '待审核的充值申请' => $this->rechargeRequestDao->existsPendingForMerchant($merchant->id),
+                '未到账的支付宝转账' => $this->onlinePaymentDao->pendingCountForMerchant($merchant->id) > 0,
+                '待到账的返佣' => $this->merchantRebateDao->existsPendingForMerchant($merchant->id),
+                '处理中的售后争议' => $this->disputeDao->existsOpenForMerchant($merchant->id),
+            ];
+            foreach ($blockers as $label => $exists) {
+                if ($exists) {
+                    throw new HttpException(409, "商户还有{$label}，处理完才能删除");
+                }
+            }
+
+            $before = ['phone' => $merchant->phone, 'email' => $merchant->email, 'status' => $merchant->status];
+            $merchant->delete();
+            $this->operationLogDao->record($operator->id, self::MODULE, 'delete_merchant', 'merchant', $merchant->id, $before, null, $ip);
+        });
     }
 
     /**
@@ -132,6 +263,9 @@ class MerchantAdminService extends AbstractService
             'level_id' => $merchant->level_id,
             'available_balance' => $merchant->available_balance,
             'frozen_balance' => $merchant->frozen_balance,
+            'credit_limit' => $this->balanceService->creditLimit($merchant),
+            'spendable_balance' => $this->balanceService->spendable($merchant),
+            'sms_login_enabled' => (bool) $merchant->sms_login_enabled,
             'debt_since' => $merchant->debt_since,
             'created_at' => $merchant->created_at?->toDateTimeString(),
             'qualification' => $qualification ? $this->formatQualification($qualification) : null,

@@ -64,7 +64,7 @@ class SupplierOrderDispatcherTest extends TestCase
         OrderRecharge::whereIn('order_id', $this->orderIds ?: [0])->delete();
         Order::destroy($this->orderIds);
         Product::destroy($this->productIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->orderIds = $this->productIds = $this->merchantIds = $this->pushed = [];
         Mockery::close();
 

@@ -65,7 +65,7 @@ class MerchantManagementControllerTest extends HttpTestCase
         }
         foreach ($this->merchantIds as $id) {
             MerchantRateLimit::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         foreach ($this->levelIds as $id) {
             MerchantLevel::destroy($id);

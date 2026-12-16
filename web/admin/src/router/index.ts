@@ -42,6 +42,12 @@ const router = createRouter({
           meta: { title: '充值审核' },
         },
         {
+          path: 'receiving-accounts',
+          name: 'receiving-accounts',
+          component: () => import('@/views/merchant/ReceivingAccountView.vue'),
+          meta: { title: '收款配置' },
+        },
+        {
           path: 'merchant-levels',
           name: 'merchant-levels',
           component: () => import('@/views/merchant/MerchantLevelView.vue'),
@@ -188,6 +194,18 @@ const router = createRouter({
           name: 'storage-settings',
           component: () => import('@/views/system/StorageSettingView.vue'),
           meta: { title: '云存储' },
+        },
+        {
+          path: 'system/sms',
+          name: 'sms-settings',
+          component: () => import('@/views/system/SmsSettingView.vue'),
+          meta: { title: '短信配置' },
+        },
+        {
+          path: 'system/security-logs',
+          name: 'security-logs',
+          component: () => import('@/views/system/SecurityLogView.vue'),
+          meta: { title: '登录日志' },
         },
         {
           path: 'system/operation-logs',

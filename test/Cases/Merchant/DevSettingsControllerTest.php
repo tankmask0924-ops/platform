@@ -33,7 +33,7 @@ class DevSettingsControllerTest extends HttpTestCase
     protected function tearDown(): void
     {
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 
@@ -156,8 +156,15 @@ class DevSettingsControllerTest extends HttpTestCase
         $originalAppKey = $generateBody['app_key'];
         $originalCipher = Merchant::find($merchant->id)->app_secret;
 
+        $wrongPassword = $this->client->request('POST', '/merchant/dev-settings/app-secret/reset', [
+            'headers' => ['Authorization' => 'Bearer ' . $token],
+            'form_params' => ['password' => 'wrong-password'],
+        ]);
+        $this->assertSame(422, $wrongPassword->getStatusCode());
+
         $reset = $this->client->request('POST', '/merchant/dev-settings/app-secret/reset', [
             'headers' => ['Authorization' => 'Bearer ' . $token],
+            'form_params' => ['password' => self::PASSWORD],
         ]);
         $resetBody = json_decode((string) $reset->getBody(), true);
 

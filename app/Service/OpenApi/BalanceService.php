@@ -15,6 +15,7 @@ namespace App\Service\OpenApi;
 use App\Dao\MerchantRebateDao;
 use App\Model\Merchant;
 use App\Service\AbstractService;
+use App\Service\Merchant\BalanceService as MerchantBalanceService;
 use Hyperf\Di\Annotation\Inject;
 
 /**
@@ -34,14 +35,20 @@ class BalanceService extends AbstractService
     #[Inject]
     protected MerchantRebateDao $merchantRebateDao;
 
+    #[Inject]
+    protected MerchantBalanceService $merchantBalanceService;
+
     /**
-     * @return array{available_balance: string, frozen_balance: string, pending_rebate: string, debt_since: null|string}
+     * @return array{available_balance: string, frozen_balance: string, credit_limit: string, spendable_balance: string, pending_rebate: string, debt_since: null|string}
      */
     public function getBalance(Merchant $merchant): array
     {
         return [
             'available_balance' => $merchant->available_balance,
             'frozen_balance' => $merchant->frozen_balance,
+            // 授信额度和可用额度（可用余额 + 授信额度），下单看可用额度够不够
+            'credit_limit' => $this->merchantBalanceService->creditLimit($merchant),
+            'spendable_balance' => $this->merchantBalanceService->spendable($merchant),
             'pending_rebate' => $this->merchantRebateDao->sumPendingAmount($merchant->id),
             'debt_since' => $merchant->debt_since,
         ];

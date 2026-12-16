@@ -18,6 +18,7 @@ use App\Model\Merchant;
 use App\Service\Merchant\AuthService;
 use App\Service\Merchant\BalanceService;
 use App\Service\Merchant\PasswordService;
+use App\Service\Sms\SmsService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;
 use Hyperf\HttpServer\Annotation\GetMapping;
@@ -50,6 +51,9 @@ class AuthController extends AbstractController
     #[Inject]
     protected PasswordService $passwordService;
 
+    #[Inject]
+    protected SmsService $smsService;
+
     #[PostMapping(path: 'register')]
     public function register(): array
     {
@@ -68,6 +72,21 @@ class AuthController extends AbstractController
         $password = (string) $this->request->input('password', '');
 
         return $this->authService->login($username, $password);
+    }
+
+    /**
+     * 两步登录的第二步：ticket + 短信验证码换 token（商户开了登录短信验证时）。
+     */
+    #[PostMapping(path: 'login/verify')]
+    public function verifyLogin(): array
+    {
+        return $this->authService->verifyLogin((string) $this->request->input('ticket', ''), (string) $this->request->input('code', ''));
+    }
+
+    #[PostMapping(path: 'login/resend')]
+    public function resendLoginCode(): array
+    {
+        return $this->authService->resendLoginCode((string) $this->request->input('ticket', ''));
     }
 
     #[Middleware(MerchantAuthMiddleware::class)]
@@ -90,6 +109,13 @@ class AuthController extends AbstractController
             // 暂停，商户后台首页据此醒目提示尽快充值；debt_warning 表示欠款已超过预警线。
             'debt_since' => $merchant->debt_since,
             'debt_warning' => $this->balanceService->isOverDebtWarningThreshold($merchant),
+            'credit_limit' => $merchant->credit_limit,
+            // 可用额度 = 可用余额 + 授信额度
+            'spendable_balance' => $this->balanceService->spendable($merchant),
+            'sms_login_enabled' => (bool) $merchant->sms_login_enabled,
+            'sms_available' => $this->smsService->available(),
+            // 平台启用了短信、还没绑定手机：前端跳到绑定手机页，其他接口返回 403
+            'must_bind_mobile' => $this->authService->mustBindMobile($merchant),
         ];
     }
 

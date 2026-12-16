@@ -34,12 +34,12 @@ onMounted(async () => {
         <router-link :to="{ name: 'qualification' }">查看驳回原因并修改资料重新提交</router-link>
       </el-alert>
       <el-alert
-        v-if="me.debt_since"
+        v-if="me.debt_since && isNegative(me.spendable_balance)"
         :type="me.debt_warning ? 'error' : 'warning'"
         show-icon
         :closable="false"
-        :title="me.debt_warning ? '欠款已超过预警线，请尽快充值' : '账户余额为负，下单已暂停，请尽快充值'"
-        :description="`欠款开始时间：${me.debt_since}。充值到账、余额回到 0 以上后自动恢复下单。`"
+        :title="me.debt_warning ? '欠款已超过预警线，请尽快充值' : '欠款已超过授信额度，下单已暂停，请尽快充值'"
+        :description="`欠款开始时间：${me.debt_since}。充值到授信额度以内后自动恢复下单。`"
       />
 
       <el-row :gutter="16">
@@ -48,6 +48,10 @@ onMounted(async () => {
             <div class="stat-label">可用余额</div>
             <div class="stat-value" :class="{ negative: isNegative(me.available_balance) }">
               {{ money(me.available_balance) }}
+            </div>
+            <div v-if="Number(me.credit_limit) > 0" class="stat-hint">
+              授信额度 {{ money(me.credit_limit) }}，可用额度
+              <span :class="{ negative: isNegative(me.spendable_balance) }">{{ money(me.spendable_balance) }}</span>
             </div>
             <router-link to="/finance/recharge">去充值</router-link>
           </el-card>

@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace App\Dao;
 
 use App\Model\Merchant;
+use Hyperf\Database\Model\Builder;
 use Hyperf\Database\Model\Collection;
 
 class MerchantDao extends AbstractDao
@@ -28,12 +29,53 @@ class MerchantDao extends AbstractDao
      * 按一批 id 取商户，走 model-cache（缓存里没有的才回源查库并写回缓存）。列表页给每行补商户手机号/邮箱
      * 这类场景统一用它，不要各自 `newQuery()->whereIn()` 绕过缓存。空数组直接返回空集合。
      *
+     * 已删除（软删除）的商户 model-cache 查不到，再直接查一次库补上：订单、流水、返佣这些历史记录还要显示它，
+     * 是否已删除看 deleted_at。
+     *
      * @param array<int|string> $ids
      * @return Collection<int, Merchant> 按商户 id 作键
      */
     public function findMany(array $ids): Collection
     {
-        return Merchant::findManyFromCache(array_values(array_unique(array_map('intval', $ids))))->keyBy('id');
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $found = Merchant::findManyFromCache($ids)->keyBy('id');
+        $missing = array_values(array_diff($ids, $found->keys()->all()));
+        if ($missing !== []) {
+            foreach (Merchant::onlyTrashed()->whereIn('id', $missing)->get() as $merchant) {
+                $found->put($merchant->id, $merchant);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * 同 findMany()，名字写明会带上已删除的商户（登录日志这类显示历史的地方用）。
+     *
+     * @param array<int|string> $ids
+     * @return Collection<int, Merchant>
+     */
+    public function findManyWithTrashed(array $ids): Collection
+    {
+        return $this->findMany($ids);
+    }
+
+    /**
+     * 这些 id 里有几个是存在（未删除）的商户，分配收款账户时校验用。
+     *
+     * @param list<int> $ids
+     */
+    public function countExisting(array $ids): int
+    {
+        return $ids === [] ? 0 : $this->newQuery()->whereIn('id', $ids)->count();
+    }
+
+    /**
+     * 按手机号找未删除的商户（绑定手机时查重）。
+     */
+    public function findByPhone(string $phone): ?Merchant
+    {
+        return $this->newQuery()->where('phone', $phone)->first();
     }
 
     /**
@@ -53,8 +95,19 @@ class MerchantDao extends AbstractDao
      * 拿到的行在并发场景下不构成互斥，锁不住。调用方必须已经身处
      * Hyperf\DbConnection\Db::transaction() 里，否则 lockForUpdate() 不生效
      * （MySQL 的 SELECT ... FOR UPDATE 脱离事务毫无意义）。
+     *
+     * 带上已删除的商户：删除前已经出结果的订单、返佣这些后台流程还要记账，不能因为商户删了就报「商户不存在」。
+     * 删除本身要求没有在途的订单和待处理的资金（见 MerchantAdminService::delete()），正常不会碰到。
      */
     public function lockForUpdate(int $id): ?Merchant
+    {
+        return Merchant::withTrashed()->where('id', $id)->lockForUpdate()->first();
+    }
+
+    /**
+     * 删除商户时在事务里锁住未删除的商户行。
+     */
+    public function lockActiveForUpdate(int $id): ?Merchant
     {
         return $this->newQuery()->where('id', $id)->lockForUpdate()->first();
     }
@@ -71,18 +124,25 @@ class MerchantDao extends AbstractDao
      * 所以跟 App\Dao\UserDao::paginate() 一样手写 forPage()+get()，
      * 只是多加一个 count() 方法来拿总数，两次查询自己组装成分页结果，
      * 效果等价于 LengthAwarePaginator 但不需要那个包。
+     *
+     * @param array{keyword?: string, status?: string, merchant_ids?: list<int>} $filters keyword 按 ID、手机号、邮箱查；
+     *                                                                                    merchant_ids 是按资质名称查出来的商户
      */
-    public function paginate(int $page, int $perPage): Collection
+    public function paginate(int $page, int $perPage, array $filters = []): Collection
     {
-        return $this->newQuery()
+        return $this->filtered($filters)
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->forPage($page, $perPage)
             ->get();
     }
 
-    public function count(): int
+    /**
+     * @param array{keyword?: string, status?: string, merchant_ids?: list<int>} $filters
+     */
+    public function count(array $filters = []): int
     {
-        return $this->newQuery()->count();
+        return $this->filtered($filters)->count();
     }
 
     /**
@@ -103,16 +163,43 @@ class MerchantDao extends AbstractDao
     }
 
     /**
-     * 欠款超过预警线的商户（可用余额 < −预警线），给告警巡检用，按 id 作键、值为可用余额。直接读库。
+     * 透支超过预警线的商户（可用余额 < −(授信额度 + 预警线)），给告警巡检用，按 id 作键、值为可用余额。直接读库。
      *
      * @return array<int, string>
      */
     public function debtBeyond(string $threshold): array
     {
         return $this->newQuery()
-            ->where('available_balance', '<', bcmul($threshold, '-1', 2))
+            ->whereRaw('available_balance < -(credit_limit + ?)', [$threshold])
             ->pluck('available_balance', 'id')
             ->mapWithKeys(static fn ($balance, $id) => [(int) $id => (string) $balance])
             ->all();
+    }
+
+    /**
+     * @param array{keyword?: string, status?: string, merchant_ids?: list<int>} $filters
+     */
+    private function filtered(array $filters): Builder
+    {
+        $query = $this->newQuery();
+        if (($filters['status'] ?? '') !== '') {
+            $query->where('status', $filters['status']);
+        }
+        $keyword = $filters['keyword'] ?? '';
+        if ($keyword !== '') {
+            $ids = $filters['merchant_ids'] ?? [];
+            $query->where(static function (Builder $q) use ($keyword, $ids) {
+                $like = '%' . addcslashes($keyword, '%_\\') . '%';
+                $q->where('phone', 'like', $like)->orWhere('email', 'like', $like);
+                if (ctype_digit($keyword)) {
+                    $q->orWhere('id', (int) $keyword);
+                }
+                if ($ids !== []) {
+                    $q->orWhereIn('id', $ids);
+                }
+            });
+        }
+
+        return $query;
     }
 }

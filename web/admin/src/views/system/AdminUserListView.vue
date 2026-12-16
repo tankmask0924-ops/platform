@@ -29,7 +29,7 @@ const dialogVisible = ref(false)
 const editing = ref<AdminUser | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
-const form = reactive({ username: '', real_name: '', role_id: undefined as number | undefined, password: '' })
+const form = reactive({ username: '', real_name: '', mobile: '', role_id: undefined as number | undefined, password: '' })
 const rules = computed<FormRules>(() => ({
   username: editing.value
     ? []
@@ -38,6 +38,7 @@ const rules = computed<FormRules>(() => ({
         { pattern: /^[A-Za-z0-9_.@-]{3,64}$/, message: '3~64 位字母、数字或 _ . @ -', trigger: 'blur' },
       ],
   real_name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  mobile: [{ pattern: /^1\d{10}$/, message: '11 位手机号', trigger: 'blur' }],
   role_id: [{ required: true, message: '请选择角色', trigger: 'change' }],
   password: editing.value
     ? []
@@ -49,13 +50,13 @@ const rules = computed<FormRules>(() => ({
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { username: '', real_name: '', role_id: undefined, password: '' })
+  Object.assign(form, { username: '', real_name: '', mobile: '', role_id: undefined, password: '' })
   dialogVisible.value = true
 }
 
 function openEdit(row: AdminUser) {
   editing.value = row
-  Object.assign(form, { username: row.username, real_name: row.real_name, role_id: row.role_id, password: '' })
+  Object.assign(form, { username: row.username, real_name: row.real_name, mobile: row.mobile ?? '', role_id: row.role_id, password: '' })
   dialogVisible.value = true
 }
 
@@ -66,7 +67,7 @@ async function save() {
   saving.value = true
   try {
     if (editing.value) {
-      const data: { real_name: string; role_id?: number } = { real_name: form.real_name }
+      const data: { real_name: string; mobile: string; role_id?: number } = { real_name: form.real_name, mobile: form.mobile }
       if (form.role_id !== editing.value.role_id) {
         data.role_id = form.role_id
       }
@@ -148,6 +149,9 @@ onMounted(async () => {
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="username" label="用户名" min-width="140" />
       <el-table-column prop="real_name" label="姓名" min-width="110" />
+      <el-table-column label="手机号" width="130">
+        <template #default="{ row }">{{ row.mobile ?? '未设置' }}</template>
+      </el-table-column>
       <el-table-column label="角色" min-width="110">
         <template #default="{ row }">{{ roleLabel(row.role_name) }}</template>
       </el-table-column>
@@ -191,6 +195,9 @@ onMounted(async () => {
       </el-form-item>
       <el-form-item label="姓名" prop="real_name">
         <el-input v-model="form.real_name" maxlength="64" />
+      </el-form-item>
+      <el-form-item label="手机号" prop="mobile">
+        <el-input v-model="form.mobile" maxlength="11" placeholder="平台启用短信后，登录验证码发到这里；不填登不上" />
       </el-form-item>
       <el-form-item label="角色" prop="role_id">
         <el-select v-model="form.role_id" :disabled="editing?.id === myId" style="width: 100%">

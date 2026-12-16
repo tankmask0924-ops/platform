@@ -76,7 +76,7 @@ class UploadControllerTest extends HttpTestCase
             $redis->del('merchant:upload:' . $id . ':' . date('YmdH'));
         }
         MerchantQualification::whereIn('merchant_id', $this->merchantIds)->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         foreach ($this->tmpFiles as $file) {
             @unlink($file);
         }

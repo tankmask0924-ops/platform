@@ -51,7 +51,7 @@ class FrozenBalanceCheckServiceTest extends TestCase
         MerchantBalanceLog::whereIn('merchant_id', $ids)->delete();
         Order::whereIn('merchant_id', $ids)->delete();
         Alert::where('related_type', 'merchant')->whereIn('related_id', $ids)->delete();
-        Merchant::destroy($ids);
+        Merchant::withTrashed()->whereKey($ids)->forceDelete();
         $this->merchantIds = [];
         Mockery::close();
 

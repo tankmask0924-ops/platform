@@ -17,6 +17,7 @@ use App\Controller\AbstractController;
 use App\Middleware\AdminAuthMiddleware;
 use App\Middleware\AdminPermissionMiddleware;
 use App\Model\AdminUser;
+use App\Network\ClientIpResolver;
 use App\Service\Admin\MerchantAdminService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;
@@ -50,6 +51,9 @@ class MerchantController extends AbstractController
     #[Inject]
     protected MerchantAdminService $merchantAdminService;
 
+    #[Inject]
+    protected ClientIpResolver $clientIpResolver;
+
     #[Middleware(AdminAuthMiddleware::class)]
     #[Middleware(AdminPermissionMiddleware::class)]
     #[RequiresPermission('merchant.view')]
@@ -59,7 +63,10 @@ class MerchantController extends AbstractController
         $page = (int) $this->request->input('page', 1);
         $perPage = (int) $this->request->input('per_page', 15);
 
-        return $this->merchantAdminService->list($page, $perPage);
+        return $this->merchantAdminService->list($page, $perPage, [
+            'keyword' => $this->request->input('keyword'),
+            'status' => $this->request->input('status'),
+        ]);
     }
 
     /**
@@ -200,5 +207,56 @@ class MerchantController extends AbstractController
     public function resetRateLimit(int $id): array
     {
         return $this->merchantAdminService->resetRateLimit($id);
+    }
+
+    /**
+     * 授信额度，独立权限 merchant.credit：授信决定商户能透支多少，是资金风险，跟日常管理分开。
+     */
+    #[Middleware(AdminAuthMiddleware::class)]
+    #[Middleware(AdminPermissionMiddleware::class)]
+    #[RequiresPermission('merchant.credit')]
+    #[PutMapping(path: '{id}/credit')]
+    public function setCredit(int $id): array
+    {
+        return $this->merchantAdminService->setCredit($this->currentAdmin(), $id, $this->request->input('credit_limit'), $this->clientIp());
+    }
+
+    /**
+     * 管理员重置商户登录密码。
+     */
+    #[Middleware(AdminAuthMiddleware::class)]
+    #[Middleware(AdminPermissionMiddleware::class)]
+    #[RequiresPermission('merchant.manage')]
+    #[PostMapping(path: '{id}/password')]
+    public function resetPassword(int $id): array
+    {
+        $this->merchantAdminService->resetPassword($this->currentAdmin(), $id, $this->request->input('password'), $this->clientIp());
+
+        return ['success' => true];
+    }
+
+    /**
+     * 删除商户（软删除），条件见 MerchantAdminService::delete()。
+     */
+    #[Middleware(AdminAuthMiddleware::class)]
+    #[Middleware(AdminPermissionMiddleware::class)]
+    #[RequiresPermission('merchant.manage')]
+    #[DeleteMapping(path: '{id}')]
+    public function delete(int $id): array
+    {
+        $this->merchantAdminService->delete($this->currentAdmin(), $id, $this->clientIp());
+
+        return ['success' => true];
+    }
+
+    private function currentAdmin(): AdminUser
+    {
+        /* @var AdminUser */
+        return $this->request->getAttribute('admin');
+    }
+
+    private function clientIp(): ?string
+    {
+        return $this->clientIpResolver->resolve($this->request);
     }
 }

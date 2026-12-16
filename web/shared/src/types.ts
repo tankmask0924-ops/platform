@@ -15,6 +15,11 @@ export interface LoginForm {
   password: string
 }
 
+/** 登录接口的返回：直接给 token，或者要短信验证码（平台启用了短信时） */
+export type LoginResult =
+  | { token: string; username: string; need_sms?: undefined }
+  | { need_sms: true; ticket: string; mobile: string; code_sent: boolean }
+
 /**
  * 快递订单明细：商户后台（开放 API 订单查询的 express 段）和系统后台（多寄收件人和成本）共用一个组件，
  * 后台才有的字段都是可选的。

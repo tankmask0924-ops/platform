@@ -48,7 +48,7 @@ class OrderControllerTest extends HttpTestCase
         $this->orderIds = [];
 
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 

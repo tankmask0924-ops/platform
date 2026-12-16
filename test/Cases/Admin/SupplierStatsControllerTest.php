@@ -58,7 +58,7 @@ class SupplierStatsControllerTest extends HttpTestCase
         OrderRecharge::whereIn('order_id', $this->orderIds)->delete();
         Order::destroy($this->orderIds);
         Product::destroy($this->productIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         Supplier::destroy($this->supplierIds);
         AdminUser::destroy($this->adminUserIds);
         AdminRolePermission::whereIn('role_id', $this->roleIds)->delete();

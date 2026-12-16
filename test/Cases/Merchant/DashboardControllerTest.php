@@ -35,7 +35,7 @@ class DashboardControllerTest extends HttpTestCase
     {
         MerchantRebate::whereIn('order_id', $this->orderIds)->delete();
         Order::destroy($this->orderIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->orderIds = [];
         $this->merchantIds = [];
 

@@ -75,4 +75,12 @@ class MerchantRechargeRequestDao extends AbstractDao
     {
         return $this->newQuery()->where('id', $id)->lockForUpdate()->first();
     }
+
+    /**
+     * 商户还有待审核的充值申请，删除商户前检查。
+     */
+    public function existsPendingForMerchant(int $merchantId): bool
+    {
+        return $this->newQuery()->where('merchant_id', $merchantId)->where('status', 'pending')->exists();
+    }
 }

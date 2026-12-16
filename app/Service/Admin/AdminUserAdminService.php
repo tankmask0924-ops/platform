@@ -17,6 +17,7 @@ use App\Dao\AdminRoleDao;
 use App\Dao\AdminUserDao;
 use App\Model\AdminRole;
 use App\Model\AdminUser;
+use App\Notify\Sms\Mobile;
 use App\Service\AbstractService;
 use Hyperf\DbConnection\Db;
 use Hyperf\Di\Annotation\Inject;
@@ -100,11 +101,13 @@ class AdminUserAdminService extends AbstractService
         }
         $this->validatePassword($password);
         $role = $this->assignableRole($operator, $data['role_id'] ?? null);
+        $mobile = $this->mobile($data['mobile'] ?? null);
 
         $user = $this->adminUserDao->create([
             'username' => $username,
             'password' => password_hash($password, PASSWORD_BCRYPT),
             'real_name' => $realName !== '' ? mb_substr($realName, 0, 64) : $username,
+            'mobile' => $mobile,
             'role_id' => $role->id,
             'status' => 'active',
         ]);
@@ -115,7 +118,7 @@ class AdminUserAdminService extends AbstractService
     }
 
     /**
-     * 改姓名、角色。
+     * 改姓名、手机号、角色。手机号传空字符串表示清空（平台启用短信后，没有手机号的管理员登不上）。
      *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
@@ -135,6 +138,10 @@ class AdminUserAdminService extends AbstractService
                     throw new HttpException(422, '姓名不能为空');
                 }
                 $attrs['real_name'] = mb_substr($realName, 0, 64);
+            }
+
+            if (array_key_exists('mobile', $data)) {
+                $attrs['mobile'] = $this->mobile($data['mobile']);
             }
 
             if (array_key_exists('role_id', $data) && (int) $data['role_id'] !== $user->role_id) {
@@ -223,6 +230,18 @@ class AdminUserAdminService extends AbstractService
         return $user;
     }
 
+    /**
+     * 手机号选填，填了必须是 11 位大陆手机号；空值存 null。
+     */
+    private function mobile(mixed $value): ?string
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        return Mobile::normalize($value) ?? throw new HttpException(422, '手机号必须是 11 位大陆手机号');
+    }
+
     private function validatePassword(string $password): void
     {
         if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
@@ -277,6 +296,7 @@ class AdminUserAdminService extends AbstractService
             'id' => $user->id,
             'username' => $user->username,
             'real_name' => $user->real_name,
+            'mobile' => $user->mobile,
             'role_id' => $user->role_id,
             'role_name' => $role?->name,
             'status' => $user->status,

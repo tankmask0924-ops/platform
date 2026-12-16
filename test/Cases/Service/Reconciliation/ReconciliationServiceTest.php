@@ -61,7 +61,7 @@ class ReconciliationServiceTest extends TestCase
         OrderMovie::whereIn('order_id', $this->orderIds ?: [0])->delete();
         Order::destroy($this->orderIds);
         Supplier::destroy($this->supplierIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->orderIds = $this->supplierIds = $this->merchantIds = [];
 
         parent::tearDown();

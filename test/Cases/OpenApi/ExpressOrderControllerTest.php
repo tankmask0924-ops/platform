@@ -123,7 +123,7 @@ class ExpressOrderControllerTest extends HttpTestCase
             Order::destroy($id);
         }
         MerchantBusinessSubscription::whereIn('merchant_id', $this->merchantIds ?: [0])->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         Supplier::destroy($this->supplierIds);
         $this->merchantIds = $this->supplierIds = [];
 

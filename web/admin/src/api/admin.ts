@@ -7,11 +7,21 @@ type Ok = { success: boolean }
 /** 商户：App\Controller\Admin\MerchantController */
 export interface Merchant {
   id: number
+  /** 资质里的公司名称 / 姓名（列表才有） */
+  name?: string | null
   type: string
   phone: string | null
   email: string | null
   status: string
   level_id: number | null
+  available_balance?: string
+  frozen_balance?: string
+  /** 授信额度 */
+  credit_limit?: string
+  /** 可用额度 = 可用余额 + 授信额度 */
+  spendable_balance?: string
+  app_key_generated?: boolean
+  sms_login_enabled?: boolean
   created_at: string | null
 }
 
@@ -50,6 +60,8 @@ export interface RateLimit {
 export interface MerchantDetail extends Merchant {
   available_balance: string
   frozen_balance: string
+  credit_limit: string
+  spendable_balance: string
   debt_since: string | null
   qualification: Qualification | null
   qualification_history: QualificationHistoryItem[]
@@ -99,6 +111,142 @@ export const merchantApi = {
   adjustBalance: (id: number, amount: string, reason: string) =>
     http.post<Ok>(`/admin/merchants/${id}/balance-adjustments`, { amount, reason }),
   balanceLogs: (id: number, params: Query) => http.get<Paged<BalanceLog>>(`/admin/merchants/${id}/balance-logs`, params),
+  setCredit: (id: number, creditLimit: string) =>
+    http.put<{ credit_limit: string; spendable_balance: string }>(`/admin/merchants/${id}/credit`, { credit_limit: creditLimit }),
+  resetPassword: (id: number, password: string) => http.post<Ok>(`/admin/merchants/${id}/password`, { password }),
+  remove: (id: number) => http.delete<Ok>(`/admin/merchants/${id}`),
+}
+
+/** 收款账户、付款账号的展示形状：App\Service\Funding\PaymentAccountRules::present() */
+export interface PaymentAccount {
+  type: 'alipay' | 'bank'
+  type_label: string
+  account_name: string
+  account_no: string
+  bank_name: string | null
+}
+
+export type PaymentAccountForm = { type: 'alipay' | 'bank'; account_name: string; account_no: string; bank_name: string; remark?: string }
+
+/** 平台收款账户：App\Controller\Admin\ReceivingAccountController */
+export interface ReceivingAccount extends PaymentAccount {
+  id: number
+  status: 'active' | 'disabled'
+  remark: string | null
+  merchant_ids: number[]
+  merchant_labels: string[]
+  created_at: string | null
+  /** 按商户配置时：是否分配给了这个商户 */
+  assigned?: boolean
+}
+
+export const receivingAccountApi = {
+  list: () => http.get<ReceivingAccount[]>('/admin/receiving-accounts'),
+  create: (data: PaymentAccountForm) => http.post<ReceivingAccount>('/admin/receiving-accounts', data),
+  update: (id: number, data: PaymentAccountForm) => http.put<ReceivingAccount>(`/admin/receiving-accounts/${id}`, data),
+  setStatus: (id: number, status: 'active' | 'disabled') => http.post<ReceivingAccount>(`/admin/receiving-accounts/${id}/status`, { status }),
+  assignMerchants: (id: number, merchantIds: number[]) =>
+    http.put<ReceivingAccount>(`/admin/receiving-accounts/${id}/merchants`, { merchant_ids: merchantIds }),
+  forMerchant: (merchantId: number) => http.get<ReceivingAccount[]>(`/admin/merchants/${merchantId}/receiving-accounts`),
+  assignToMerchant: (merchantId: number, ids: number[]) =>
+    http.put<ReceivingAccount[]>(`/admin/merchants/${merchantId}/receiving-accounts`, { receiving_account_ids: ids }),
+}
+
+/** 支付宝转账加款账户：App\Controller\Admin\AlipayAccountController */
+export interface AlipayAccount {
+  id: number
+  name: string
+  app_id: string
+  alipay_public_key: string
+  account: string
+  account_name: string
+  qr_code: string | null
+  min_amount: string
+  max_amount: string
+  status: 'active' | 'disabled'
+  remark: string | null
+  created_at: string | null
+}
+
+export type AlipayAccountForm = Omit<AlipayAccount, 'id' | 'status' | 'created_at' | 'remark' | 'qr_code'> & {
+  private_key: string
+  qr_code: string | null
+  remark: string
+}
+
+export const alipayAccountApi = {
+  list: () => http.get<AlipayAccount[]>('/admin/alipay-accounts'),
+  create: (data: AlipayAccountForm) => http.post<AlipayAccount>('/admin/alipay-accounts', data),
+  update: (id: number, data: AlipayAccountForm) => http.put<AlipayAccount>(`/admin/alipay-accounts/${id}`, data),
+  setStatus: (id: number, status: 'active' | 'disabled') => http.post<AlipayAccount>(`/admin/alipay-accounts/${id}/status`, { status }),
+  test: (id: number) => http.post<{ success: boolean; message: string }>(`/admin/alipay-accounts/${id}/test`),
+  forMerchant: (merchantId: number) =>
+    http.get<{ alipay_account_id: number | null; accounts: { id: number; name: string; account: string; status: string }[] }>(
+      `/admin/merchants/${merchantId}/alipay-account`,
+    ),
+  bindMerchant: (merchantId: number, accountId: number | null) =>
+    http.put(`/admin/merchants/${merchantId}/alipay-account`, { alipay_account_id: accountId }),
+}
+
+/** 商户付款账号审核：App\Controller\Admin\PayerAccountController */
+export interface PayerAccount extends PaymentAccount {
+  id: number
+  merchant_id: number
+  merchant_phone: string | null
+  merchant_email: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string | null
+  reviewed_by_name: string | null
+  reviewed_at: string | null
+  created_at: string | null
+  updated_at: string
+}
+
+export const payerAccountApi = {
+  list: (params: Query) => http.get<Paged<PayerAccount> & { pending_count: number }>('/admin/payer-accounts', params),
+  approve: (row: PayerAccount) => http.post<Ok>(`/admin/payer-accounts/${row.id}/approve`, { updated_at: row.updated_at }),
+  reject: (row: PayerAccount, reason: string) =>
+    http.post<Ok>(`/admin/payer-accounts/${row.id}/reject`, { updated_at: row.updated_at, reason }),
+}
+
+/** 支付宝转账加款单：App\Controller\Admin\OnlinePaymentController */
+export interface OnlinePayment {
+  id: number
+  order_no: string
+  merchant_id: number
+  merchant_phone: string | null
+  merchant_email: string | null
+  alipay_order_no: string
+  amount: string
+  pay_amount: string
+  alipay_account_name: string | null
+  receive_account: string
+  status: 'pending' | 'paid' | 'cancelled'
+  checked_at: string | null
+  check_message: string | null
+  paid_at: string | null
+  confirm_type: 'auto' | 'manual' | null
+  account_log_id: string | null
+  payer_account: string | null
+  remark: string | null
+  confirmer_name: string | null
+  created_at: string | null
+}
+
+export interface AlipayLogEntry {
+  account_log_id: string
+  amount: string
+  trans_at: string | null
+  alipay_order_no: string | null
+  payer_account: string | null
+  memo: string | null
+}
+
+export const onlinePaymentApi = {
+  list: (params: Query) => http.get<Paged<OnlinePayment> & { pending_count: number }>('/admin/online-payments', params),
+  candidates: (id: number) => http.get<AlipayLogEntry[]>(`/admin/online-payments/${id}/candidates`),
+  confirm: (id: number, data: { account_log_id?: string; remark?: string }) =>
+    http.post<OnlinePayment>(`/admin/online-payments/${id}/confirm`, data),
 }
 
 /** 充值审核：App\Controller\Admin\RechargeRequestController */
@@ -108,6 +256,11 @@ export interface RechargeRequest {
   amount: string
   proof_image: string
   transfer_no: string | null
+  /** 付款账号、收款账户快照；改版前提交的申请为 null */
+  payer: PaymentAccount | null
+  receiving: PaymentAccount | null
+  paid_at: string | null
+  remark: string | null
   status: string
   reject_reason: string | null
   reviewed_by: number | null

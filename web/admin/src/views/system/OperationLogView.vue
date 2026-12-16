@@ -4,13 +4,13 @@ import { onMounted, ref } from 'vue'
 import { type OperationLog, operationLogApi } from '@/api/system'
 import { moduleLabels, operationActionLabels } from '@/labels'
 
-const list = usePagedList<OperationLog, { module: string; target_id: string; dates: [string, string] | null }>(
+const list = usePagedList<OperationLog, { module: string; action: string; admin_user_id: string; target_id: string; dates: [string, string] | null }>(
   (params) => {
     // 日期范围拆成 created_from / created_to
     const { dates, ...rest } = params as Record<string, unknown> & { dates?: [string, string] }
     return operationLogApi.list(dates ? { ...rest, created_from: dates[0], created_to: dates[1] } : rest)
   },
-  { module: '', target_id: '', dates: null },
+  { module: '', action: '', admin_user_id: '', target_id: '', dates: null },
   20,
 )
 const { rows, total, page, perPage, loading, filters } = list
@@ -31,7 +31,15 @@ onMounted(list.load)
         </el-select>
       </el-form-item>
       <el-form-item>
-        <el-input v-model="filters.target_id" placeholder="对象 ID" clearable style="width: 120px" />
+        <el-select v-model="filters.action" placeholder="全部动作" clearable filterable style="width: 170px">
+          <el-option v-for="o in toOptions(operationActionLabels)" :key="o.value" v-bind="o" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-input v-model="filters.admin_user_id" placeholder="操作人 ID" clearable style="width: 110px" />
+      </el-form-item>
+      <el-form-item>
+        <el-input v-model="filters.target_id" placeholder="对象 ID" clearable style="width: 110px" />
       </el-form-item>
       <el-form-item>
         <el-date-picker
@@ -51,7 +59,11 @@ onMounted(list.load)
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="created_at" label="时间" width="170" />
       <el-table-column label="操作人" width="130">
-        <template #default="{ row }">{{ row.admin_real_name ?? row.admin_username ?? `#${row.admin_user_id}` }}</template>
+        <template #default="{ row }">
+          <el-link type="primary" :underline="false" @click="filters.admin_user_id = String(row.admin_user_id); list.search()">
+            {{ row.admin_real_name ?? row.admin_username ?? `#${row.admin_user_id}` }}
+          </el-link>
+        </template>
       </el-table-column>
       <el-table-column label="模块" width="100">
         <template #default="{ row }">{{ labelOf(moduleLabels, row.module) }}</template>

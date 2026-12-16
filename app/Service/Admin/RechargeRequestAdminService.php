@@ -15,6 +15,7 @@ namespace App\Service\Admin;
 use App\Dao\MerchantRechargeRequestDao;
 use App\Model\MerchantRechargeRequest;
 use App\Service\AbstractService;
+use App\Service\Funding\PaymentAccountRules;
 use App\Service\Merchant\BalanceService;
 use Carbon\Carbon;
 use Hyperf\DbConnection\Db;
@@ -183,6 +184,11 @@ class RechargeRequestAdminService extends AbstractService
             'amount' => $request->amount,
             'proof_image' => $request->proof_image,
             'transfer_no' => $request->transfer_no,
+            // 付款账号、收款账户的快照；改版前提交的申请没有，为 null
+            'payer' => $request->payer_type === null ? null : PaymentAccountRules::present($request->payer_type, $request->payer_account_name, $request->payer_account_no, $request->payer_bank_name),
+            'receiving' => $request->receiving_type === null ? null : PaymentAccountRules::present($request->receiving_type, $request->receiving_account_name, $request->receiving_account_no, $request->receiving_bank_name),
+            'paid_at' => $request->paid_at?->toDateTimeString(),
+            'remark' => $request->remark,
             'status' => $request->status,
             'reject_reason' => $request->reject_reason,
             'reviewed_by' => $request->reviewed_by,

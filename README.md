@@ -24,6 +24,7 @@ docker compose restart                                 # 改完代码后重启�
 docker exec pf php bin/hyperf.php migrate              # 执行数据库迁移
 docker exec pf php bin/hyperf.php admin:sync-permissions  # 同步后台权限项（新增权限后执行）
 docker exec pf php bin/hyperf.php admin:create         # 创建后台管理员账号
+docker exec pf php bin/hyperf.php admin:set-mobile --username=admin --mobile=13800000000  # 设置管理员手机号（启用短信后登录验证码发到这里）
 docker exec pf composer test                           # 全部测试
 docker exec pf composer analyse                        # 静态分析
 ```
@@ -33,6 +34,7 @@ docker exec pf composer analyse                        # 静态分析
 ## 部署要点
 
 - `.env` 必须配置 `APP_ENCRYPTION_KEY`、`MERCHANT_JWT_SECRET`、`ADMIN_JWT_SECRET`，`DB_CHARSET=utf8mb4`
+- 短信（找回密码、登录 / 重置密钥验证码）在后台「系统设置 - 短信配置」里填，不再读 `.env` 的 `ALIYUN_SMS_*`。启用前先给管理员设好手机号，否则启用后登不上（`admin:set-mobile` 兜底）
 - `SUPPLIER_NOTIFY_BASE_URL`：供应商能访问到的平台公网地址，不配则收不到供应商回调
 - 确认容器里有 `crontab-dispatcher` 和 `async-queue` 两个进程，否则定时任务和异步下单不执行
 - 放在 nginx 等反向代理后面时，要配 `OPEN_API_TRUSTED_PROXIES`，否则后端拿到的是代理的 IP。商户 IP 白名单和操作日志里的 IP 都会跟着出错。

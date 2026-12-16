@@ -109,7 +109,7 @@ class MovieOrderSettlementServiceTest extends TestCase
             MovieRegion::where('supplier_id', $id)->delete();
             MovieCinema::where('supplier_id', $id)->delete();
         }
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         Supplier::destroy($this->supplierIds);
         MerchantLevelBusinessRate::whereIn('level_id', $this->levelIds ?: [0])->delete();
         MerchantLevel::destroy($this->levelIds);

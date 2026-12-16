@@ -88,7 +88,7 @@ class ReconciliationControllerTest extends HttpTestCase
         OrderAttempt::whereIn('order_id', $this->orderIds ?: [0])->delete();
         Order::destroy($this->orderIds);
         Supplier::destroy($this->supplierIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         AdminUser::destroy($this->adminUserIds);
         AdminRolePermission::whereIn('role_id', $this->roleIds ?: [0])->delete();
         AdminRole::destroy($this->roleIds);

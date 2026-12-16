@@ -103,7 +103,7 @@ class OrderControllerTest extends HttpTestCase
             Product::destroy($id);
         }
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         foreach ($this->adminUserIds as $id) {
             AdminUser::destroy($id);

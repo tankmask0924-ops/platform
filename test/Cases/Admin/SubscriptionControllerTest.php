@@ -34,7 +34,7 @@ class SubscriptionControllerTest extends HttpTestCase
     protected function tearDown(): void
     {
         MerchantBusinessSubscription::whereIn('merchant_id', $this->merchantIds)->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->cleanUpAdmins();
 
         parent::tearDown();

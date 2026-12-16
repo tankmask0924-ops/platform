@@ -44,7 +44,7 @@ class RebateControllerTest extends HttpTestCase
         MerchantRebate::whereIn('order_id', $this->orderIds)->delete();
         OrderMovie::whereIn('order_id', $this->orderIds ?: [0])->delete();
         Order::destroy($this->orderIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         MerchantLevel::destroy($this->levelIds);
         $this->cleanUpAdmins();
 

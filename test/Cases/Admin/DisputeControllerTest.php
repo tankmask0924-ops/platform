@@ -85,7 +85,7 @@ class DisputeControllerTest extends HttpTestCase
             Order::destroy($id);
         }
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         Supplier::destroy($this->supplierIds);
         $this->supplierIds = [];

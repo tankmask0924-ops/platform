@@ -10,6 +10,8 @@ export interface DevSettings {
   app_secret_generated: boolean
   app_secret_reset_at: string | null
   ip_whitelist: string[]
+  /** 重置 AppSecret 要短信验证码时，验证码发到这个手机（打码）；不要验证码时为 null */
+  reset_secret_mobile: string | null
 }
 
 export interface SecretResult {
@@ -21,9 +23,79 @@ export interface SecretResult {
 export const devSettingsApi = {
   get: () => http.get<DevSettings>('/merchant/dev-settings'),
   generate: () => http.post<SecretResult>('/merchant/dev-settings/app-key'),
-  resetSecret: () => http.post<SecretResult>('/merchant/dev-settings/app-secret/reset'),
+  /** 重置 AppSecret：要登录密码，平台启用了短信时还要验证码 */
+  resetSecret: (password: string, code: string) => http.post<SecretResult>('/merchant/dev-settings/app-secret/reset', { password, code }),
+  sendResetSecretCode: () => http.post<{ mobile: string }>('/merchant/dev-settings/app-secret/reset/code'),
   // body 顶层就是 IP 数组
   updateIpWhitelist: (ips: string[]) => http.put<{ ip_whitelist: string[] }>('/merchant/dev-settings/ip-whitelist', ips),
+}
+
+/** 收款账户、付款账号的展示形状：App\Service\Funding\PaymentAccountRules::present() */
+export interface PaymentAccount {
+  type: 'alipay' | 'bank'
+  type_label: string
+  account_name: string
+  account_no: string
+  bank_name: string | null
+}
+
+/** 平台分配给自己的收款账户 */
+export interface ReceivingAccount extends PaymentAccount {
+  id: number
+  remark: string | null
+}
+
+/** 自己的付款账号，平台审核通过后才能用 */
+export interface PayerAccount extends PaymentAccount {
+  id: number
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string | null
+  reviewed_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export type PaymentAccountForm = { type: 'alipay' | 'bank'; account_name: string; account_no: string; bank_name: string }
+
+export const payerAccountApi = {
+  list: () => http.get<PayerAccount[]>('/merchant/payer-accounts'),
+  create: (data: PaymentAccountForm) => http.post<PayerAccount>('/merchant/payer-accounts', data),
+  update: (id: number, data: PaymentAccountForm) => http.put<PayerAccount>(`/merchant/payer-accounts/${id}`, data),
+  remove: (id: number) => http.delete(`/merchant/payer-accounts/${id}`),
+  receivingAccounts: () => http.get<ReceivingAccount[]>('/merchant/receiving-accounts'),
+}
+
+/** 支付宝转账加款：App\Controller\Merchant\OnlinePaymentController */
+export interface OnlinePaymentOptions {
+  enabled: boolean
+  min_amount: string | null
+  max_amount: string | null
+  qr_code_url: string | null
+  receive_account: string | null
+  receive_name: string | null
+}
+
+export interface OnlinePayment {
+  id: number
+  order_no: string
+  alipay_order_no: string
+  amount: string
+  pay_amount: string
+  receive_account: string
+  receive_name: string
+  status: 'pending' | 'paid' | 'cancelled'
+  checked_at: string | null
+  check_message: string | null
+  paid_at: string | null
+  created_at: string | null
+}
+
+export const onlinePaymentApi = {
+  options: () => http.get<OnlinePaymentOptions>('/merchant/online-payments/options'),
+  list: (params: Query) => http.get<Paged<OnlinePayment>>('/merchant/online-payments', params),
+  create: (data: { alipay_order_no: string; amount: string }) => http.post<OnlinePayment>('/merchant/online-payments', data),
+  check: (id: number) => http.post<OnlinePayment>(`/merchant/online-payments/${id}/check`),
+  cancel: (id: number) => http.post<OnlinePayment>(`/merchant/online-payments/${id}/cancel`),
 }
 
 /** 充值申请：App\Controller\Merchant\RechargeRequestController */
@@ -32,6 +104,11 @@ export interface RechargeRequest {
   amount: string
   proof_image: string
   transfer_no: string | null
+  /** 付款账号、收款账户快照；改版前提交的申请为 null */
+  payer: PaymentAccount | null
+  receiving: PaymentAccount | null
+  paid_at: string | null
+  remark: string | null
   status: string
   reject_reason: string | null
   reviewed_at: string | null
@@ -40,8 +117,15 @@ export interface RechargeRequest {
 
 export const rechargeApi = {
   list: (params: Query) => http.get<Paged<RechargeRequest>>('/merchant/recharge-requests', params),
-  submit: (data: { amount: string; proof_image: string; transfer_no: string }) =>
-    http.post<RechargeRequest>('/merchant/recharge-requests', data),
+  submit: (data: {
+    amount: string
+    proof_image: string
+    transfer_no: string
+    payer_account_id: number | null
+    receiving_account_id: number | null
+    paid_at: string
+    remark: string
+  }) => http.post<RechargeRequest>('/merchant/recharge-requests', data),
 }
 
 /** 资金流水：App\Controller\Merchant\BalanceLogController */

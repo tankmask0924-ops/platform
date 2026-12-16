@@ -15,7 +15,12 @@ namespace App\Service\Merchant;
 use App\Crypto\Encryptor;
 use App\Dao\MerchantDao;
 use App\Model\Merchant;
+use App\Model\SecurityLog;
+use App\Notify\Sms\Mobile;
 use App\Service\AbstractService;
+use App\Service\Security\SecurityLogService;
+use App\Service\Sms\SmsCodeService;
+use App\Service\Sms\SmsService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
 
@@ -61,6 +66,18 @@ class DevSettingsService extends AbstractService
     #[Inject]
     protected Encryptor $encryptor;
 
+    #[Inject]
+    protected AuthService $authService;
+
+    #[Inject]
+    protected SmsService $smsService;
+
+    #[Inject]
+    protected SmsCodeService $smsCodeService;
+
+    #[Inject]
+    protected SecurityLogService $securityLogService;
+
     /**
      * @return array{app_key: null|string, app_secret_generated: bool, app_secret_reset_at: null|string, ip_whitelist: array}
      */
@@ -73,6 +90,8 @@ class DevSettingsService extends AbstractService
             'app_secret_generated' => $merchant->app_secret !== null,
             'app_secret_reset_at' => $merchant->app_secret_reset_at,
             'ip_whitelist' => $merchant->ip_whitelist ?? [],
+            // 重置 AppSecret 要不要短信验证码（发到绑定的手机，打码显示）
+            'reset_secret_mobile' => ($mobile = $this->resetSecretMobile($merchant)) === null ? null : Mobile::mask($mobile),
         ];
     }
 
@@ -107,9 +126,11 @@ class DevSettingsService extends AbstractService
     }
 
     /**
+     * 重置 AppSecret：要登录密码；平台启用了短信时还要发到绑定手机的验证码（先调 sendResetSecretCode()）。
+     *
      * @return array{app_key: string, app_secret: string, app_secret_reset_at: string}
      */
-    public function resetAppSecret(Merchant $merchant): array
+    public function resetAppSecret(Merchant $merchant, string $password = '', string $code = ''): array
     {
         if ($merchant->status !== 'active') {
             throw new HttpException(403, '商户审核通过后才能重置接口密钥');
@@ -119,6 +140,12 @@ class DevSettingsService extends AbstractService
             throw new HttpException(409, '尚未生成 AppKey，请先生成接口密钥');
         }
 
+        $this->authService->assertPassword($merchant, $password);
+        $mobile = $this->resetSecretMobile($merchant);
+        if ($mobile !== null) {
+            $this->smsCodeService->verify(SmsCodeService::SCENE_RESET_SECRET, $mobile, $code);
+        }
+
         $plainSecret = $this->generateAppSecret();
         $resetAt = date('Y-m-d H:i:s');
 
@@ -126,6 +153,8 @@ class DevSettingsService extends AbstractService
             'app_secret' => $this->encryptor->encrypt($plainSecret),
             'app_secret_reset_at' => $resetAt,
         ]);
+
+        $this->securityLogService->merchant(SecurityLog::EVENT_RESET_SECRET, $merchant->id, (string) ($merchant->phone ?? $merchant->email));
 
         return [
             'app_key' => $merchant->app_key,
@@ -156,8 +185,34 @@ class DevSettingsService extends AbstractService
         // 校验全部通过后才整体写库，不整体校验通过就不落库——避免一条非法 IP
         // 导致合法 IP 被部分写入、留下一半新一半旧的中间状态。
         $this->merchantDao->update($merchant->id, ['ip_whitelist' => $ips]);
+        $this->securityLogService->merchant(SecurityLog::EVENT_UPDATE_IP_WHITELIST, $merchant->id, (string) ($merchant->phone ?? $merchant->email), [
+            'before' => $merchant->ip_whitelist ?? [],
+            'after' => $ips,
+        ]);
 
         return ['ip_whitelist' => $ips];
+    }
+
+    /**
+     * 重置 AppSecret 前给绑定的手机发验证码；平台没启用短信时不需要。
+     *
+     * @return array{mobile: string}
+     */
+    public function sendResetSecretCode(Merchant $merchant): array
+    {
+        $mobile = $this->resetSecretMobile($merchant) ?? throw new HttpException(422, '平台没有开通短信服务，重置密钥不需要验证码');
+        $this->smsCodeService->send(SmsCodeService::SCENE_RESET_SECRET, $mobile);
+
+        return ['mobile' => Mobile::mask($mobile)];
+    }
+
+    /**
+     * 平台启用了短信并且商户绑定了手机时，重置 AppSecret 要发到这个手机的验证码；否则 null，只要登录密码。
+     * （启用了短信却没绑定手机的商户会被 MerchantAuthMiddleware 拦在绑定手机页。）.
+     */
+    private function resetSecretMobile(Merchant $merchant): ?string
+    {
+        return ($merchant->phone ?? '') !== '' && $this->smsService->available() ? (string) $merchant->phone : null;
     }
 
     private function generateUniqueAppKey(): string

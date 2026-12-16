@@ -81,7 +81,7 @@ class SupplierBalanceServiceTest extends TestCase
         }
         foreach ($this->merchantIds as $id) {
             MerchantBusinessSubscription::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         // 低于预警线 / 预存款不足现在会写 alerts（App\Service\Alert\AlertService）
         Alert::where('related_type', 'supplier')->whereIn('related_id', $this->supplierIds ?: [0])->delete();

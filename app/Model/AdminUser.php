@@ -19,6 +19,7 @@ use Carbon\Carbon;
  * @property string $username
  * @property string $password
  * @property string $real_name
+ * @property null|string $mobile
  * @property int $role_id
  * @property string $status
  * @property null|Carbon $last_login_at
@@ -33,6 +34,7 @@ class AdminUser extends Model
         'username',
         'password',
         'real_name',
+        'mobile',
         'role_id',
         'status',
         'last_login_at',

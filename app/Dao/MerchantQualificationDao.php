@@ -50,4 +50,51 @@ class MerchantQualificationDao extends AbstractDao
     {
         return $this->newQuery()->where('merchant_id', $merchantId)->orderByDesc('id')->get();
     }
+
+    /**
+     * 每个商户最新一次提交的资质里的名称（企业是公司名称，个人是姓名），按商户 id 作键。商户列表显示用。
+     *
+     * @param list<int> $merchantIds
+     * @return array<int, string>
+     */
+    public function latestNames(array $merchantIds): array
+    {
+        if ($merchantIds === []) {
+            return [];
+        }
+        $latestIds = $this->newQuery()
+            ->whereIn('merchant_id', $merchantIds)
+            ->groupBy('merchant_id')
+            ->selectRaw('max(id) as id')
+            ->pluck('id')
+            ->all();
+
+        $names = [];
+        foreach ($this->newQuery()->whereIn('id', $latestIds)->get(['merchant_id', 'company_name', 'id_card_name']) as $q) {
+            $name = $q->company_name ?: $q->id_card_name;
+            if (is_string($name) && $name !== '') {
+                $names[(int) $q->merchant_id] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * 资质名称（公司名称或姓名）里含关键字的商户 id，商户列表按名称搜用。
+     *
+     * @return list<int>
+     */
+    public function merchantIdsByName(string $keyword): array
+    {
+        $like = '%' . addcslashes($keyword, '%_\\') . '%';
+
+        return $this->newQuery()
+            ->where(static fn ($q) => $q->where('company_name', 'like', $like)->orWhere('id_card_name', 'like', $like))
+            ->distinct()
+            ->limit(500)
+            ->pluck('merchant_id')
+            ->map(static fn ($id) => (int) $id)
+            ->all();
+    }
 }

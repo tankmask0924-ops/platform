@@ -15,11 +15,14 @@ namespace App\Service\Merchant;
 use App\Auth\MerchantJwtGuard;
 use App\Dao\MerchantDao;
 use App\Model\Merchant;
-use App\Notify\Sms\SmsSender;
+use App\Model\SecurityLog;
 use App\Service\AbstractService;
+use App\Service\Security\SecurityLogService;
+use App\Service\Sms\SmsService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
 use Hyperf\Redis\Redis;
+use Throwable;
 
 /**
  * 商户修改密码 / 找回密码（requirements.md 8.2「账户」）。
@@ -30,7 +33,7 @@ use Hyperf\Redis\Redis;
  * 找回密码：只支持短信，用注册手机号收 6 位验证码，10 分钟有效、最多输错 5 次；
  * 同一手机号 60 秒内只能获取一次。只填了邮箱的商户没法自助找回，需要联系平台。
  * 获取验证码接口不管手机号有没有注册、短信有没有发成功，都返回同样的结果，
- * 避免被用来探测哪些手机号注册过（发送失败由 SmsSender 记日志）。
+ * 避免被用来探测哪些手机号注册过（发送失败由 SmsService 记日志）。
  */
 class PasswordService extends AbstractService
 {
@@ -49,7 +52,10 @@ class PasswordService extends AbstractService
     protected MerchantJwtGuard $tokenGuard;
 
     #[Inject]
-    protected SmsSender $smsSender;
+    protected SmsService $smsService;
+
+    #[Inject]
+    protected SecurityLogService $securityLogService;
 
     #[Inject]
     protected Redis $redis;
@@ -68,6 +74,7 @@ class PasswordService extends AbstractService
         }
 
         $hash = $this->updatePassword($merchant, $newPassword);
+        $this->securityLogService->merchant(SecurityLog::EVENT_CHANGE_PASSWORD, $merchant->id, (string) ($merchant->phone ?? $merchant->email));
 
         return ['token' => $this->tokenGuard->issue($merchant->id, $hash)];
     }
@@ -96,7 +103,11 @@ class PasswordService extends AbstractService
                 'attempts' => 0,
             ]), ['ex' => self::CODE_TTL_SECONDS]);
 
-            $this->smsSender->sendVerificationCode($phone, $code);
+            try {
+                $this->smsService->sendCode($phone, $code);
+            } catch (Throwable) {
+                // 失败原因 SmsService / AliyunSmsSender 已记 sms 日志；不能因为发送失败暴露账号是否存在
+            }
         }
 
         return ['expires_in' => self::CODE_TTL_SECONDS, 'resend_after' => self::RESEND_COOLDOWN_SECONDS];
@@ -130,6 +141,7 @@ class PasswordService extends AbstractService
             throw new HttpException(422, '验证码错误或已过期，请重新获取');
         }
         $this->updatePassword($merchant, $newPassword);
+        $this->securityLogService->merchant(SecurityLog::EVENT_RESET_PASSWORD, $merchant->id, (string) $merchant->phone);
     }
 
     private function findByPhone(string $phone): ?Merchant

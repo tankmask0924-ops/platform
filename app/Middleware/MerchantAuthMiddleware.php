@@ -14,6 +14,7 @@ namespace App\Middleware;
 
 use App\Auth\MerchantJwtGuard;
 use App\Dao\MerchantDao;
+use App\Service\Merchant\AuthService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
 use Psr\Http\Message\ResponseInterface;
@@ -42,11 +43,24 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 class MerchantAuthMiddleware implements MiddlewareInterface
 {
+    /**
+     * 平台启用了短信、商户还没绑定手机时，只放行这几个接口（看自己、绑定手机、改密码），其他一律 403。
+     */
+    private const ALLOWED_WITHOUT_MOBILE = [
+        'GET /merchant/auth/me',
+        'POST /merchant/account/mobile/code',
+        'PUT /merchant/account/mobile',
+        'PUT /merchant/auth/password',
+    ];
+
     #[Inject]
     protected MerchantJwtGuard $tokenGuard;
 
     #[Inject]
     protected MerchantDao $merchantDao;
+
+    #[Inject]
+    protected AuthService $authService;
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
@@ -82,6 +96,11 @@ class MerchantAuthMiddleware implements MiddlewareInterface
         // pending/rejected 商户仍需进后台看审核状态、重新提交资质，不拦。
         if ($merchant->status === 'disabled') {
             throw new HttpException(401, '账号已被禁用');
+        }
+
+        $route = $request->getMethod() . ' ' . rtrim($request->getUri()->getPath(), '/');
+        if (! in_array($route, self::ALLOWED_WITHOUT_MOBILE, true) && $this->authService->mustBindMobile($merchant)) {
+            throw new HttpException(403, '请先绑定手机号');
         }
 
         return $handler->handle($request->withAttribute('merchant', $merchant));

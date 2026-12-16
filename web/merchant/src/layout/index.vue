@@ -3,6 +3,7 @@ import { AppLayout, ChangePasswordDialog } from '@platform/shared'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { changePassword } from '@/api/auth'
+import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
 import { menus } from './menus'
 
@@ -13,6 +14,7 @@ const passwordDialog = ref(false)
 
 function logout() {
   auth.clear()
+  useAccountStore().reset()
   router.push({ name: 'login' })
 }
 </script>

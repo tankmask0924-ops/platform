@@ -140,3 +140,23 @@ export const feeItemLabels: LabelMap = {
   material: { label: '耗材费' },
   reverse: { label: '逆向费' },
 }
+
+/** 收款账户、付款账号的类型 */
+export const paymentAccountTypeLabels: LabelMap = {
+  alipay: { label: '支付宝' },
+  bank: { label: '对公账户' },
+}
+
+/** 商户付款账号审核状态 */
+export const payerAccountStatusLabels: LabelMap = {
+  pending: { label: '待审核', type: 'warning' },
+  approved: { label: '已通过', type: 'success' },
+  rejected: { label: '已驳回', type: 'danger' },
+}
+
+/** 支付宝转账加款单状态 */
+export const onlinePaymentStatusLabels: LabelMap = {
+  pending: { label: '未到账', type: 'warning' },
+  paid: { label: '已到账', type: 'success' },
+  cancelled: { label: '已取消', type: 'info' },
+}

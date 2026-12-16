@@ -48,7 +48,7 @@ class BalanceControllerTest extends HttpTestCase
         $this->rebateIds = [];
 
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 
@@ -73,6 +73,8 @@ class BalanceControllerTest extends HttpTestCase
             'data' => [
                 'available_balance' => '1000.50',
                 'frozen_balance' => '20.00',
+                'credit_limit' => '0.00',
+                'spendable_balance' => '1000.50',
                 'pending_rebate' => '30.25',
                 'debt_since' => null,
             ],

@@ -109,7 +109,7 @@ enum ErrorCode: int
             self::ProductNotFound => '商品不存在',
             self::ProductNotOnShelf => '商品未上架',
             self::ProductBusinessLineMismatch => '商品不属于该业务线',
-            self::MerchantSuspended => '商户当前存在欠款，已暂停下单，请充值补足欠款后再试',
+            self::MerchantSuspended => '商户欠款超过授信额度，已暂停下单，请充值后再试',
             self::OrderNotFound => '订单不存在',
             self::ProductUnavailable => '商品暂不可售',
             self::BusinessNotSubscribed => '未开通该业务线，请在商户后台申请开通',

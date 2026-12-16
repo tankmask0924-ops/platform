@@ -78,7 +78,7 @@ class SupplierMonitorControllerTest extends HttpTestCase
     {
         SupplierCallLog::whereIn('supplier_id', $this->supplierIds)->delete();
         Order::destroy($this->orderIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         Supplier::destroy($this->supplierIds);
         AdminUser::destroy($this->adminUserIds);
         AdminRolePermission::whereIn('role_id', $this->roleIds)->delete();

@@ -43,7 +43,7 @@ class ProductControllerTest extends HttpTestCase
         Product::destroy($this->productIds);
         MerchantLevelBusinessRate::destroy($this->levelRateIds);
         MerchantBusinessSubscription::whereIn('merchant_id', $this->merchantIds)->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
 
         parent::tearDown();
     }

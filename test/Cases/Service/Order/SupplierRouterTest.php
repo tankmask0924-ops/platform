@@ -86,7 +86,7 @@ class SupplierRouterTest extends TestCase
         $this->productIds = [];
 
         foreach ($this->merchantIds as $id) {
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 

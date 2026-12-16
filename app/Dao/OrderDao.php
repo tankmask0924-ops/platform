@@ -472,6 +472,17 @@ class OrderDao extends AbstractDao
     }
 
     /**
+     * 商户还有没出结果的订单（处理中、异常），删除商户前检查。
+     */
+    public function existsUnfinishedForMerchant(int $merchantId): bool
+    {
+        return $this->newQuery()
+            ->where('merchant_id', $merchantId)
+            ->whereIn('status', [Order::STATUS_PROCESSING, Order::STATUS_ABNORMAL])
+            ->exists();
+    }
+
+    /**
      * 话费时效统计的公共部分：话费订单、下单时间在区间内、可选限定商户，按维度分组（分组表达式选成 `g`）。
      * 商品和运营商从下单时的商品明细取（`order_recharges.product_id` → `products`）。
      */

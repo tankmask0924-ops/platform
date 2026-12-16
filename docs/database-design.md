@@ -61,13 +61,19 @@
 | | `admin_permissions` | 权限项目录（菜单 + 操作） |
 | | `admin_role_permissions` | 角色-权限关联 |
 | | `admin_operation_logs` | 后台操作日志 |
+| | `security_logs` | 登录日志（两端登录、改密码，商户重置密钥等账号安全操作） |
 | 商户 | `merchants` | 商户账号与账户余额 |
 | | `merchant_qualifications` | 商户资质资料（企业/个人，含历史提交） |
 | | `merchant_levels` | 商户等级 |
 | | `merchant_level_business_rates` | 等级在各业务线的返佣比例 |
 | | `merchant_business_subscriptions` | 商户业务线开通申请与状态 |
 | | `merchant_rate_limits` | 商户单独限流配置（覆盖全局默认） |
-| 资金 | `merchant_recharge_requests` | 充值申请与审核 |
+| 资金 | `merchant_recharge_requests` | 充值申请与审核（含付款账号、收款账户快照） |
+| | `receiving_accounts` | 平台收款账户（支付宝 / 对公） |
+| | `merchant_receiving_accounts` | 收款账户分配给了哪些商户 |
+| | `merchant_payer_accounts` | 商户付款账号（平台审核） |
+| | `alipay_accounts` | 支付宝转账加款的收款账户（开放平台应用 + 收款码） |
+| | `merchant_online_payments` | 支付宝转账加款单 |
 | | `merchant_balance_logs` | 资金流水（唯一权威来源） |
 | 供应商 | `suppliers` | 供应商配置（单选业务线） |
 | | `supplier_circuit_breakers` | 熔断状态（可精确到供应商+商品） |
@@ -100,7 +106,7 @@
 | 告警 | `alerts` | 告警记录（对应 [8.3](requirements.md#83-系统管理后台webadmin)"告警"的 7 类场景） |
 | 对账 | `reconciliation_diffs` | 订单对账、返佣对账标出的差异，支持标记处理状态 |
 
-共 42 张表（其中 `movie_showtime_caches` 为可选表）。
+共 48 张表（其中 `movie_showtime_caches` 为可选表）。
 
 ---
 
@@ -207,6 +213,7 @@ erDiagram
 | username | varchar(64) | 是 | 登录账号，唯一索引 |
 | password | varchar(255) | 是 | 密码哈希 |
 | real_name | varchar(64) | 是 | 姓名 |
+| mobile | varchar(20) | 否 | 手机号；平台启用短信后登录验证码发到这里，没有手机号登不上（`admin:set-mobile` 兜底设置） |
 | role_id | bigint unsigned | 是 | 外键 `admin_roles.id` |
 | status | varchar(16) | 是 | `active` 启用 / `disabled` 禁用 |
 | last_login_at | datetime | 否 | 最近登录时间 |
@@ -264,6 +271,11 @@ erDiagram
 
 索引：`(module, target_type, target_id)`、`admin_user_id`、`created_at`。资金、售价、等级、返佣、供应商配置、系统参数相关操作**必须**记录（对应 [9. 非功能需求](requirements.md#9-非功能需求)）。
 
+
+#### `security_logs`
+
+登录日志，只写不改：`portal`（`admin` / `merchant`）、`event`（`login_success`、`login_failed`、`login_sms_sent`、`change_password`、`reset_password`、`reset_secret`、`update_ip_whitelist`、`bind_mobile`、`set_sms_login`）、`user_id`（管理员 id 或商户 id，账号不存在时为空）、`username`（登录时填的账号）、`merchant_id`、`ip`、`user_agent`、`detail`（json，如登录失败原因 `reason`）、`created_at`。索引 `created_at`、`ip`、`(portal, username)`、`merchant_id`。不记密码、验证码、密钥。
+
 ### 4.2 商户
 
 #### `merchants`
@@ -272,21 +284,26 @@ erDiagram
 |---|---|---|---|
 | id | bigint unsigned | 是 | 主键，即"商户 ID" |
 | type | varchar(16) | 是 | `company` 企业 / `individual` 个人 |
-| phone | varchar(20) | 否 | 登录手机号，唯一索引（允许为空但与 email 至少填一个，应用层校验） |
-| email | varchar(128) | 否 | 登录邮箱，唯一索引 |
+| phone | varchar(20) | 否 | 登录手机号（允许为空但与 email 至少填一个，应用层校验）；也是找回密码、登录 / 重置密钥验证码用的手机 |
+| email | varchar(128) | 否 | 登录邮箱 |
 | password | varchar(255) | 是 | 密码哈希 |
+| sms_login_enabled | tinyint(1) | 是 | 登录要不要短信验证码（商户自己开关，平台启用短信才生效），默认 0 |
 | status | varchar(16) | 是 | `pending` 待审核 / `active` 已启用 / `rejected` 已驳回 / `disabled` 已禁用 |
 | level_id | bigint unsigned | 否 | 外键 `merchant_levels.id`，审核通过时分配，之后运营可调整 |
 | app_key | varchar(64) | 否 | 公开标识，审核通过后生成，唯一索引 |
 | app_secret | varchar(255) | 否 | **加密存储**，生成时明文只展示一次 |
 | app_secret_reset_at | datetime | 否 | 最近一次重置时间 |
 | ip_whitelist | json | 否 | IP 白名单列表 |
-| available_balance | decimal(10,2) | 是 | 可用余额，默认 0 |
+| alipay_account_id | bigint unsigned | 否 | 支付宝转账加款用的收款账户 `alipay_accounts.id`，空表示不能用 |
+| available_balance | decimal(10,2) | 是 | 可用余额，默认 0；有授信时最低可以到负的授信额度 |
 | frozen_balance | decimal(10,2) | 是 | 冻结余额，默认 0 |
-| debt_since | datetime | 否 | 可用余额变为负数的起始时间，为负时暂停下单；恢复后清空 |
+| credit_limit | decimal(10,2) | 是 | 授信额度，默认 0。可用额度 = 可用余额 + 授信额度 |
+| debt_since | datetime | 否 | 可用余额变为负数的起始时间；恢复后清空。暂停下单看的是可用额度是否为负 |
+| deleted_at | datetime | 否 | 软删除时间 |
+| alive | tinyint | — | 生成列 `IF(deleted_at IS NULL, 1, NULL)`，只用于唯一索引，不写 |
 | created_at / updated_at | datetime | 是 | |
 
-索引：`phone`、`email`、`app_key` 唯一；`level_id`、`status`。
+索引：`(phone, alive)`、`(email, alive)`、`app_key` 唯一（删除后 alive 为 NULL，手机号、邮箱可以重新注册）；`level_id`、`status`。
 
 > 余额直接放在 `merchants` 表上（而不是单独一张账户表）：一个商户只有一份余额，减少一次 JOIN；调整余额时对这一行加行锁（`SELECT ... FOR UPDATE`），满足 [9. 非功能需求](requirements.md#9-非功能需求)"先锁商户账户再检查和修改"。
 
@@ -381,7 +398,29 @@ erDiagram
 | reviewed_at | datetime | 否 | |
 | created_at / updated_at | datetime | 是 | |
 
+另有付款账号、收款账户快照（2026-12-16 加，之前的申请为空）：`payer_account_id`、`payer_type`、`payer_account_name`、`payer_account_no`、`payer_bank_name`、`receiving_account_id`、`receiving_type`、`receiving_account_name`、`receiving_account_no`、`receiving_bank_name`，以及 `paid_at`（打款时间）、`remark`（打款备注）。
+
 索引：`(merchant_id, status)`。审核通过时触发一条 `merchant_balance_logs`（`type=recharge`）并增加 `merchants.available_balance`。
+
+#### `receiving_accounts`
+
+平台收款账户：`type`（`alipay` / `bank`）、`account_name`、`account_no`、`bank_name`（对公必填）、`status`（`active` / `disabled`，不提供删除）、`remark`（商户可见）、`created_at` / `updated_at`。
+
+#### `merchant_receiving_accounts`
+
+分配关系：`merchant_id`、`receiving_account_id`、`created_at`。唯一索引 `(merchant_id, receiving_account_id)`，索引 `receiving_account_id`。
+
+#### `merchant_payer_accounts`
+
+商户付款账号：`merchant_id`、`type`、`account_name`、`account_no`、`bank_name`、`status`（`pending` / `approved` / `rejected`，商户修改后回到 `pending`）、`reject_reason`、`reviewed_by`、`reviewed_at`、`created_at` / `updated_at`、`deleted_at`（商户删除，软删除）。索引 `(merchant_id, id)`、`(status, id)`。
+
+#### `alipay_accounts`
+
+支付宝转账加款的收款账户：`name`、`app_id`、`private_key`（**加密存储**）、`alipay_public_key`、`account` / `account_name`（收款账号和姓名）、`qr_code`（收款码图片地址）、`min_amount` / `max_amount`（单笔限额）、`status`、`remark`、`created_at` / `updated_at`。不提供删除。
+
+#### `merchant_online_payments`
+
+支付宝转账加款单：`order_no`（`AT` + 时间 + 6 位随机数，唯一）、`merchant_id`、`alipay_account_id`、`alipay_order_no`（商户填的支付宝订单号，**唯一**）、`amount`（商户填的金额）、`pay_amount`（入账金额）、`receive_account` / `receive_name`（快照）、`status`（`pending` 未到账 / `paid` 已到账 / `cancelled` 已取消）、`checked_at` / `check_message`（最近一次查询及没到账的原因）、`paid_at`、`confirm_type`（`auto` / `manual`）、`account_log_id`（入账的账务流水号，**唯一**，一条流水只能入一单）、`payer_account`、`trans_memo`、`trans_at`、`remark`、`confirmed_by`、`created_at` / `updated_at`。索引 `(merchant_id, id)`、`(status, id)`。入账时带条件把 `pending` 改成 `paid`，同一个事务里写一条 `recharge` 资金流水。
 
 #### `merchant_balance_logs`
 
@@ -963,6 +1002,8 @@ erDiagram
 | `path_prefix` | 对象路径前缀，默认 `uploads`；图片存在 `前缀/images/年月日/随机串.扩展名` |
 
 没有这一行时后台不能上传图片。
+
+还有一行 `sms.aliyun`（后台「系统设置 - 短信配置」，`App\Service\Admin\SmsSettingAdminService`，2026-12-16 从 `.env` 的 `ALIYUN_SMS_*` 搬过来），value 是 JSON：`enabled`（是否启用）、`access_key_id`、`access_key_secret`（**Encryptor 加密后存储**，接口不返回）、`sign_name`、`code_template`（模板变量 `code`）。启用并且参数齐全时，管理后台登录要短信验证码，商户可以开登录短信验证，重置 AppSecret 要验证码。
 
 **不做成系统参数**（写死在代码里）：
 

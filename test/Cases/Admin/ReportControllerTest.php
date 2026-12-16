@@ -64,7 +64,7 @@ class ReportControllerTest extends HttpTestCase
         MerchantBalanceLog::whereIn('merchant_id', $this->merchantIds ?: [0])->delete();
         Order::destroy($this->orderIds);
         Supplier::destroy($this->supplierIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         MerchantLevel::destroy($this->levelIds);
         AdminUser::destroy($this->adminUserIds);
         AdminRolePermission::whereIn('role_id', $this->roleIds ?: [0])->delete();

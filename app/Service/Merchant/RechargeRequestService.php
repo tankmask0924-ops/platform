@@ -17,6 +17,8 @@ use App\Model\Merchant;
 use App\Model\MerchantRechargeRequest;
 use App\Network\HttpUrl;
 use App\Service\AbstractService;
+use App\Service\Funding\PaymentAccountRules;
+use DateTime;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpMessage\Exception\HttpException;
 
@@ -43,13 +45,16 @@ class RechargeRequestService extends AbstractService
     #[Inject]
     protected MerchantRechargeRequestDao $rechargeRequestDao;
 
+    #[Inject]
+    protected PayerAccountService $payerAccountService;
+
     /**
      * @return array<string, mixed>
      */
-    public function submit(Merchant $merchant, mixed $amount, mixed $proofImage, mixed $transferNo): array
+    public function submit(Merchant $merchant, array $data): array
     {
-        $amount = $this->normalizeAmount($amount);
-        $proofImage = is_string($proofImage) ? trim($proofImage) : '';
+        $amount = $this->normalizeAmount($data['amount'] ?? null);
+        $proofImage = is_string($data['proof_image'] ?? null) ? trim($data['proof_image']) : '';
         if ($proofImage === '') {
             throw new HttpException(422, 'proof_image 不能为空');
         }
@@ -57,22 +62,37 @@ class RechargeRequestService extends AbstractService
             throw new HttpException(422, 'proof_image 必须是 http:// 或 https:// 开头的链接');
         }
 
-        $transferNo = is_string($transferNo) ? trim($transferNo) : '';
+        $transferNo = is_string($data['transfer_no'] ?? null) ? trim($data['transfer_no']) : '';
+        $payer = $this->payerAccountService->approvedForMerchant($merchant, $data['payer_account_id'] ?? null);
+        $receiving = $this->payerAccountService->receivingForMerchant($merchant, $data['receiving_account_id'] ?? null);
+        $remark = is_string($data['remark'] ?? null) ? trim($data['remark']) : '';
+        if (mb_strlen($remark) > 255) {
+            throw new HttpException(422, '打款备注最多 255 个字');
+        }
 
         $request = $this->rechargeRequestDao->create([
             'merchant_id' => $merchant->id,
             'amount' => $amount,
             'proof_image' => $proofImage,
-            'transfer_no' => $transferNo !== '' ? $transferNo : null,
+            'transfer_no' => $transferNo !== '' ? mb_substr($transferNo, 0, 64) : null,
+            'payer_account_id' => $payer->id,
+            'payer_type' => $payer->type,
+            'payer_account_name' => $payer->account_name,
+            'payer_account_no' => $payer->account_no,
+            'payer_bank_name' => $payer->bank_name,
+            'receiving_account_id' => $receiving->id,
+            'receiving_type' => $receiving->type,
+            'receiving_account_name' => $receiving->account_name,
+            'receiving_account_no' => $receiving->account_no,
+            'receiving_bank_name' => $receiving->bank_name,
+            'paid_at' => $this->paidAt($data['paid_at'] ?? null),
+            'remark' => $remark !== '' ? $remark : null,
             'status' => 'pending',
         ]);
 
-        return $this->format($request);
+        return $this->format($this->rechargeRequestDao->find($request->id));
     }
 
-    /**
-     * @return array{data: array<int, array<string, mixed>>, total: int, page: int, per_page: int}
-     */
     public function list(Merchant $merchant, int $page, int $perPage): array
     {
         $requests = $this->rechargeRequestDao->paginateByMerchantId($merchant->id, $page, $perPage);
@@ -83,6 +103,23 @@ class RechargeRequestService extends AbstractService
             'page' => $page,
             'per_page' => $perPage,
         ];
+    }
+
+    /**
+     * 打款时间：Y-m-d H:i:s 或 Y-m-d H:i，不能晚于现在（留 5 分钟时钟误差）。
+     */
+    private function paidAt(mixed $value): string
+    {
+        $value = is_string($value) ? trim($value) : '';
+        $time = DateTime::createFromFormat('!Y-m-d H:i:s', $value) ?: DateTime::createFromFormat('!Y-m-d H:i', $value);
+        if ($time === false) {
+            throw new HttpException(422, '请填写打款时间');
+        }
+        if ($time->getTimestamp() > time() + 300) {
+            throw new HttpException(422, '打款时间不能晚于现在');
+        }
+
+        return $time->format('Y-m-d H:i:s');
     }
 
     private function normalizeAmount(mixed $amount): string
@@ -114,6 +151,11 @@ class RechargeRequestService extends AbstractService
             'amount' => $request->amount,
             'proof_image' => $request->proof_image,
             'transfer_no' => $request->transfer_no,
+            // 付款账号、收款账户的快照；改版前提交的申请没有，为 null
+            'payer' => $request->payer_type === null ? null : PaymentAccountRules::present($request->payer_type, $request->payer_account_name, $request->payer_account_no, $request->payer_bank_name),
+            'receiving' => $request->receiving_type === null ? null : PaymentAccountRules::present($request->receiving_type, $request->receiving_account_name, $request->receiving_account_no, $request->receiving_bank_name),
+            'paid_at' => $request->paid_at?->toDateTimeString(),
+            'remark' => $request->remark,
             'status' => $request->status,
             'reject_reason' => $request->reject_reason,
             'reviewed_by' => $request->reviewed_by,

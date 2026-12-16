@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { isHttpUrl, money, rechargeRequestStatusLabels, StatusTag, usePagedList } from '@platform/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted } from 'vue'
-import { type RechargeRequest, rechargeApi } from '@/api/admin'
+import { onMounted, ref } from 'vue'
+import { type PaymentAccount, type RechargeRequest, rechargeApi } from '@/api/admin'
+import OnlinePaymentPanel from './OnlinePaymentPanel.vue'
+import PayerAccountReviewPanel from './PayerAccountReviewPanel.vue'
+
+const tab = ref<'requests' | 'payers' | 'online'>('requests')
 
 const list = usePagedList<RechargeRequest, { status: string }>(rechargeApi.list, { status: 'pending' })
 const { rows, total, page, perPage, loading, filters } = list
@@ -10,7 +14,8 @@ const { rows, total, page, perPage, loading, filters } = list
 async function approve(row: RechargeRequest) {
   try {
     await ElMessageBox.confirm(
-      `确认已收到商户 #${row.merchant_id} 的转账 ¥${row.amount}${row.transfer_no ? `（流水号 ${row.transfer_no}）` : ''}？通过后金额立即进入商户可用余额。`,
+      `确认已收到商户 #${row.merchant_id} 的转账 ¥${row.amount}${row.transfer_no ? `（流水号 ${row.transfer_no}）` : ''}` +
+        `${row.receiving ? `，打到 ${accountText(row.receiving)}` : ''}？通过后金额立即进入商户可用余额。`,
       '充值审核通过',
       { type: 'warning' },
     )
@@ -38,11 +43,16 @@ async function reject(row: RechargeRequest) {
   await list.load()
 }
 
+const accountText = (a: PaymentAccount | null) =>
+  a === null ? '-' : `${a.type_label} ${a.account_name} ${a.account_no}${a.bank_name ? `（${a.bank_name}）` : ''}`
+
 onMounted(list.load)
 </script>
 
 <template>
   <el-card shadow="never">
+    <el-tabs v-model="tab">
+    <el-tab-pane label="充值申请" name="requests">
     <el-radio-group v-model="filters.status" class="toolbar" @change="list.search">
       <el-radio-button value="pending">待审核</el-radio-button>
       <el-radio-button value="approved">已通过</el-radio-button>
@@ -60,8 +70,17 @@ onMounted(list.load)
       <el-table-column label="金额" width="130" align="right">
         <template #default="{ row }">{{ money(row.amount) }}</template>
       </el-table-column>
-      <el-table-column label="转账流水号" min-width="160">
-        <template #default="{ row }">{{ row.transfer_no ?? '-' }}</template>
+      <el-table-column label="付款账号 → 收款账户" min-width="260">
+        <template #default="{ row }">
+          <div>{{ accountText(row.payer) }}</div>
+          <div class="muted">→ {{ accountText(row.receiving) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="打款时间 / 流水号" min-width="170">
+        <template #default="{ row }">
+          <div>{{ row.paid_at ?? '-' }}</div>
+          <div v-if="row.transfer_no" class="muted">{{ row.transfer_no }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="凭证" width="90">
         <template #default="{ row }">
@@ -77,8 +96,12 @@ onMounted(list.load)
       <el-table-column label="状态" width="90">
         <template #default="{ row }"><StatusTag :map="rechargeRequestStatusLabels" :value="row.status" /></template>
       </el-table-column>
-      <el-table-column label="驳回原因" min-width="140">
-        <template #default="{ row }">{{ row.reject_reason ?? '-' }}</template>
+      <el-table-column label="备注 / 驳回原因" min-width="140">
+        <template #default="{ row }">
+          <div v-if="row.remark">{{ row.remark }}</div>
+          <div v-if="row.reject_reason" class="danger">驳回：{{ row.reject_reason }}</div>
+          <span v-if="!row.remark && !row.reject_reason">-</span>
+        </template>
       </el-table-column>
       <el-table-column prop="created_at" label="提交时间" width="170" />
       <el-table-column label="审核" width="190">
@@ -106,6 +129,14 @@ onMounted(list.load)
       @current-change="list.load"
       @size-change="list.search"
     />
+    </el-tab-pane>
+    <el-tab-pane label="付款账号审核" name="payers" lazy>
+      <PayerAccountReviewPanel />
+    </el-tab-pane>
+    <el-tab-pane label="支付宝转账" name="online" lazy>
+      <OnlinePaymentPanel />
+    </el-tab-pane>
+    </el-tabs>
   </el-card>
 </template>
 
@@ -123,5 +154,14 @@ onMounted(list.load)
 .pagination {
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.muted {
+  color: #909399;
+  font-size: 12px;
+}
+
+.danger {
+  color: #f56c6c;
 }
 </style>

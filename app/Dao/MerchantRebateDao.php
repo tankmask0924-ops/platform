@@ -178,6 +178,14 @@ class MerchantRebateDao extends AbstractDao
     }
 
     /**
+     * 商户还有待到账的返佣，删除商户前检查（到期会入账到余额）。
+     */
+    public function existsPendingForMerchant(int $merchantId): bool
+    {
+        return $this->newQuery()->where('merchant_id', $merchantId)->where('status', 'pending')->exists();
+    }
+
+    /**
      * @param array<string, mixed> $filters
      */
     private function filterQuery(array $filters): Builder

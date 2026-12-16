@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { copyText, splitLines } from '@platform/shared'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, ref } from 'vue'
+import { copyText, SmsCodeInput, splitLines } from '@platform/shared'
+import { ElMessage } from 'element-plus'
+import { onMounted, reactive, ref } from 'vue'
 import { fetchMe } from '@/api/auth'
 import { type DevSettings, devSettingsApi, type SecretResult } from '@/api/merchant'
 
@@ -35,17 +35,28 @@ async function generate() {
   }
 }
 
+// 重置 AppSecret：登录密码 + 短信验证码（平台启用了短信时）
+const resetVisible = ref(false)
+const resetForm = reactive({ password: '', code: '' })
+
+function openReset() {
+  Object.assign(resetForm, { password: '', code: '' })
+  resetVisible.value = true
+}
+
 async function resetSecret() {
-  try {
-    await ElMessageBox.confirm('重置后旧的 AppSecret 立即失效，正在调用接口的系统需要同步更换。确定重置吗？', '重置 AppSecret', {
-      type: 'warning',
-    })
-  } catch {
+  if (resetForm.password === '') {
+    ElMessage.error('请输入登录密码')
+    return
+  }
+  if (settings.value?.reset_secret_mobile && !/^\d{6}$/.test(resetForm.code.trim())) {
+    ElMessage.error('请输入 6 位短信验证码')
     return
   }
   working.value = true
   try {
-    secret.value = await devSettingsApi.resetSecret()
+    secret.value = await devSettingsApi.resetSecret(resetForm.password, resetForm.code.trim())
+    resetVisible.value = false
     await load()
   } finally {
     working.value = false
@@ -98,7 +109,7 @@ onMounted(load)
         <el-button v-if="!settings.app_key" type="primary" :disabled="!active" :loading="working" @click="generate">
           生成密钥
         </el-button>
-        <el-button v-else type="danger" plain :disabled="!active" :loading="working" @click="resetSecret">
+        <el-button v-else type="danger" plain :disabled="!active" @click="openReset">
           重置 AppSecret
         </el-button>
       </div>
@@ -111,6 +122,23 @@ onMounted(load)
         <el-button type="primary" :loading="savingIp" @click="saveIps">保存</el-button>
       </div>
     </el-card>
+
+    <el-dialog v-model="resetVisible" title="重置 AppSecret" width="460px" :close-on-click-modal="false">
+      <el-alert type="warning" show-icon :closable="false" title="重置后旧的 AppSecret 立即失效，正在调用接口的系统需要同步更换。" class="block" />
+      <el-form label-width="90px" @submit.prevent="resetSecret">
+        <el-form-item label="登录密码">
+          <el-input v-model="resetForm.password" type="password" show-password autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item v-if="settings?.reset_secret_mobile" label="短信验证码">
+          <SmsCodeInput v-model="resetForm.code" :send="devSettingsApi.sendResetSecretCode" />
+          <div class="muted">发送到 {{ settings.reset_secret_mobile }}</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="resetVisible = false">取消</el-button>
+        <el-button type="danger" :loading="working" @click="resetSecret">确定重置</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog :model-value="secret !== null" title="请立即保存 AppSecret" width="560px" :close-on-click-modal="false" @close="secret = null">
       <el-alert type="warning" show-icon :closable="false" title="AppSecret 只显示这一次，关闭后无法再次查看。" class="block" />

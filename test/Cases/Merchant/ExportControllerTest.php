@@ -44,7 +44,7 @@ class ExportControllerTest extends HttpTestCase
         MerchantRebate::whereIn('order_id', $this->orderIds)->delete();
         MerchantBalanceLog::whereIn('merchant_id', $this->merchantIds)->delete();
         Order::destroy($this->orderIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->orderIds = [];
         $this->merchantIds = [];
 

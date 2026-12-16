@@ -66,7 +66,7 @@ class AlertPatrolServiceTest extends TestCase
     protected function tearDown(): void
     {
         Order::whereIn('merchant_id', $this->merchantIds ?: [0])->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->merchantIds = $this->raised = [];
 
         SystemSetting::where('key', AlertPatrolService::ABNORMAL_BACKLOG_THRESHOLD_SETTING_KEY)->delete();
@@ -91,7 +91,7 @@ class AlertPatrolServiceTest extends TestCase
         $this->assertSame([$over->id], array_column($mine, 'related_id'), '正好等于预警线不算超，余额为正更不算');
         $this->assertSame('merchant', $mine[0]['related_type']);
         $this->assertSame(Alert::LEVEL_WARNING, $mine[0]['level']);
-        $this->assertStringContainsString(sprintf('欠款 %s 元，超过预警线 %s 元', bcadd($threshold, '0.01', 2), $threshold), $mine[0]['message']);
+        $this->assertStringContainsString(sprintf('欠款 %s 元，超出授信额度的部分超过预警线 %s 元', bcadd($threshold, '0.01', 2), $threshold), $mine[0]['message']);
         $this->assertNotContains($atLine->id, array_column($mine, 'related_id'));
         $this->assertNotContains($positive->id, array_column($mine, 'related_id'));
     }

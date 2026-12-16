@@ -58,7 +58,7 @@ class RechargeRequestControllerTest extends HttpTestCase
         }
         foreach ($this->merchantIds as $id) {
             MerchantBalanceLog::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         foreach ($this->adminUserIds as $id) {
             AdminUser::destroy($id);

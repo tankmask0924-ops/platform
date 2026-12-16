@@ -32,6 +32,18 @@ use Carbon\Carbon;
  * @property string $amount
  * @property string $proof_image
  * @property null|string $transfer_no
+ * @property null|int $payer_account_id
+ * @property null|string $payer_type
+ * @property null|string $payer_account_name
+ * @property null|string $payer_account_no
+ * @property null|string $payer_bank_name
+ * @property null|int $receiving_account_id
+ * @property null|string $receiving_type
+ * @property null|string $receiving_account_name
+ * @property null|string $receiving_account_no
+ * @property null|string $receiving_bank_name
+ * @property null|Carbon $paid_at
+ * @property null|string $remark
  * @property string $status
  * @property null|string $reject_reason
  * @property null|int $reviewed_by
@@ -48,6 +60,18 @@ class MerchantRechargeRequest extends Model
         'amount',
         'proof_image',
         'transfer_no',
+        'payer_account_id',
+        'payer_type',
+        'payer_account_name',
+        'payer_account_no',
+        'payer_bank_name',
+        'receiving_account_id',
+        'receiving_type',
+        'receiving_account_name',
+        'receiving_account_no',
+        'receiving_bank_name',
+        'paid_at',
+        'remark',
         'status',
         'reject_reason',
         'reviewed_by',
@@ -56,5 +80,6 @@ class MerchantRechargeRequest extends Model
 
     protected array $casts = [
         'reviewed_at' => 'datetime',
+        'paid_at' => 'datetime',
     ];
 }

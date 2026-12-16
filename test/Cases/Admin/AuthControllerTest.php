@@ -177,7 +177,7 @@ class AuthControllerTest extends HttpTestCase
 
             $this->assertSame(401, $response->getStatusCode());
         } finally {
-            Merchant::destroy($merchant->id);
+            Merchant::withTrashed()->whereKey($merchant->id)->forceDelete();
         }
     }
 

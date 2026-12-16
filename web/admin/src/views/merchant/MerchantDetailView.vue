@@ -276,6 +276,10 @@ onMounted(() => {
             <span :class="{ negative: isNegative(merchant.available_balance) }">{{ money(merchant.available_balance) }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="冻结金额">{{ money(merchant.frozen_balance) }}</el-descriptions-item>
+          <el-descriptions-item label="授信额度">
+            {{ money(merchant.credit_limit) }}
+            <span class="muted">（可用额度 {{ money(merchant.spendable_balance) }}）</span>
+          </el-descriptions-item>
           <el-descriptions-item label="欠款开始">{{ merchant.debt_since ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="业务线" :span="2">
             <template v-for="sub in merchant.subscriptions" :key="sub.business_line">

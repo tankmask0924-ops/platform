@@ -104,7 +104,7 @@ class ExpressOrderSettlementServiceTest extends TestCase
             MerchantBalanceLog::where('order_id', $id)->delete();
             Order::destroy($id);
         }
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         Supplier::destroy($this->supplierIds);
         $this->orderIds = $this->merchantIds = $this->supplierIds = [];
 

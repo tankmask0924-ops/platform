@@ -56,7 +56,7 @@ class BalanceServiceTest extends TestCase
 
         foreach ($this->merchantIds as $id) {
             MerchantBalanceLog::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 
@@ -116,6 +116,29 @@ class BalanceServiceTest extends TestCase
         $merchant->refresh();
         $this->assertSame('0.00', $merchant->available_balance);
         $this->assertSame('30.00', $merchant->frozen_balance);
+    }
+
+    public function testFreezeCanUseCreditDownToMinusCreditLimit()
+    {
+        $service = $this->getContainer()->get(BalanceService::class);
+        $merchant = $this->createMerchant('10.00', '0.00');
+        $merchant->fill(['credit_limit' => '50.00'])->save();
+
+        $this->assertTrue($service->freeze($merchant->id, $this->uniqueOrderId(), '60.00'));
+        $merchant->refresh();
+        $this->assertSame('-50.00', $merchant->available_balance);
+        $this->assertSame('0.00', $service->spendable($merchant));
+        // 欠款没超过授信不暂停，也不算超过预警线
+        $this->assertFalse($service->isSuspended($merchant));
+        $this->assertFalse($service->isOverDebtWarningThreshold($merchant));
+
+        $this->assertFalse($service->freeze($merchant->id, $this->uniqueOrderId(), '0.01'));
+
+        // 调低授信到比欠款还少：已有欠款不动，暂停下单
+        $merchant->fill(['credit_limit' => '20.00'])->save();
+        $merchant->refresh();
+        $this->assertTrue($service->isSuspended($merchant));
+        $this->assertSame('-30.00', $service->spendable($merchant));
     }
 
     public function testDeductReducesOnlyFrozenBalanceAndLogsIt()

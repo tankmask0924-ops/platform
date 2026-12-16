@@ -61,7 +61,20 @@ class DevSettingsController extends AbstractController
     #[PostMapping(path: 'app-secret/reset')]
     public function resetAppSecret(): array
     {
-        return $this->devSettingsService->resetAppSecret($this->currentMerchant());
+        return $this->devSettingsService->resetAppSecret(
+            $this->currentMerchant(),
+            (string) $this->request->input('password', ''),
+            (string) $this->request->input('code', ''),
+        );
+    }
+
+    /**
+     * 重置 AppSecret 前发短信验证码（平台启用了短信时才需要）。
+     */
+    #[PostMapping(path: 'app-secret/reset/code')]
+    public function sendResetSecretCode(): array
+    {
+        return $this->devSettingsService->sendResetSecretCode($this->currentMerchant());
     }
 
     /**
@@ -77,7 +90,7 @@ class DevSettingsController extends AbstractController
 
     private function currentMerchant(): Merchant
     {
-        /** @var Merchant $merchant */
+        /* @var Merchant $merchant */
         return $this->request->getAttribute('merchant');
     }
 }

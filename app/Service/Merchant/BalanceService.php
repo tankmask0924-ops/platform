@@ -169,7 +169,8 @@ class BalanceService extends AbstractService
                 throw new HttpException(404, '商户不存在');
             }
 
-            if (bccomp($merchant->available_balance, $amount, self::SCALE) < 0) {
+            // 授信：可用余额 + 授信额度 够冻结就行，可用余额可以冻结到负的授信额度
+            if (bccomp($this->spendable($merchant), $amount, self::SCALE) < 0) {
                 return false;
             }
 
@@ -307,7 +308,8 @@ class BalanceService extends AbstractService
 
             $applied = $delta;
             if (bccomp($delta, '0', self::SCALE) > 0) {
-                $freezable = bccomp($availableBefore, '0', self::SCALE) > 0 ? $availableBefore : '0.00';
+                $spendable = $this->spendable($merchant);
+                $freezable = bccomp($spendable, '0', self::SCALE) > 0 ? $spendable : '0.00';
                 if (bccomp($freezable, $delta, self::SCALE) < 0) {
                     $applied = $freezable;
                 }
@@ -677,18 +679,31 @@ class BalanceService extends AbstractService
      * requirements.md 4.5「欠款预警线」的判断本身（"超没超线"），商户后台醒目提示用它；
      * 告警由 App\Service\Alert\AlertPatrolService 按同一条预警线巡检产生。
      *
-     * 非欠款状态（`available_balance ≥ 0`）一律返回 `false`——没有欠款就无所谓
-     * "超没超线"。
+     * 有授信时按「透支超出授信额度的部分」比预警线：可用余额 < −(授信额度 + 预警线) 才算超线。
      */
     public function isOverDebtWarningThreshold(Merchant $merchant): bool
     {
-        if (bccomp($merchant->available_balance, '0', self::SCALE) >= 0) {
-            return false;
-        }
+        $overdraft = bcsub(bcmul($merchant->available_balance, '-1', self::SCALE), $this->creditLimit($merchant), self::SCALE);
 
-        $debtAmount = bcmul($merchant->available_balance, '-1', self::SCALE);
+        return bccomp($overdraft, $this->debtWarningThreshold(), self::SCALE) > 0;
+    }
 
-        return bccomp($debtAmount, $this->debtWarningThreshold(), self::SCALE) > 0;
+    /**
+     * 可用额度 = 可用余额 + 授信额度。下单冻结看它够不够。
+     */
+    public function spendable(Merchant $merchant): string
+    {
+        return bcadd($merchant->available_balance, $this->creditLimit($merchant), self::SCALE);
+    }
+
+    /**
+     * 授信额度（默认 0，即不能透支）。
+     */
+    public function creditLimit(Merchant $merchant): string
+    {
+        $credit = $merchant->credit_limit;
+
+        return is_numeric($credit) ? bcadd((string) $credit, '0', self::SCALE) : '0.00';
     }
 
     /**
@@ -712,7 +727,8 @@ class BalanceService extends AbstractService
      */
     public function isSuspended(Merchant $merchant): bool
     {
-        return bccomp($merchant->available_balance, '0', self::SCALE) < 0;
+        // 有授信时：欠款超过授信额度（可用额度 < 0）才暂停；调低授信到比当前欠款还少也允许，还到授信线以上之前不能下单
+        return bccomp($this->spendable($merchant), '0', self::SCALE) < 0;
     }
 
     /**

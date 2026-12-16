@@ -124,7 +124,7 @@ class MovieControllerTest extends HttpTestCase
             Order::destroy($id);
         }
         MerchantBusinessSubscription::whereIn('merchant_id', $this->merchantIds ?: [0])->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         MovieCity::where('supplier_id', $this->supplier->id)->delete();
         MovieCinema::where('supplier_id', $this->supplier->id)->delete();
         Supplier::destroy($this->supplier->id);

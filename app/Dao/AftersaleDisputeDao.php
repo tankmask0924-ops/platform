@@ -64,6 +64,17 @@ class AftersaleDisputeDao extends AbstractDao
     }
 
     /**
+     * 商户还有处理中的售后争议，删除商户前检查（确认未到账会退款）。
+     */
+    public function existsOpenForMerchant(int $merchantId): bool
+    {
+        return $this->newQuery()
+            ->where('merchant_id', $merchantId)
+            ->where('status', AftersaleDispute::STATUS_PROCESSING)
+            ->exists();
+    }
+
+    /**
      * @param array<string, mixed> $filters
      */
     private function filterQuery(array $filters): Builder

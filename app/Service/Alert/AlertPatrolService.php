@@ -78,7 +78,7 @@ class AlertPatrolService extends AbstractService
             $this->alertService->raise(
                 Alert::TYPE_MERCHANT_DEBT_EXCEEDED,
                 Alert::LEVEL_WARNING,
-                sprintf('商户 #%d 欠款 %s 元，超过预警线 %s 元，已暂停下单，需联系充值', $merchantId, bcmul($availableBalance, '-1', 2), $threshold),
+                sprintf('商户 #%d 欠款 %s 元，超出授信额度的部分超过预警线 %s 元，已暂停下单，需联系充值', $merchantId, bcmul($availableBalance, '-1', 2), $threshold),
                 'merchant',
                 $merchantId
             );

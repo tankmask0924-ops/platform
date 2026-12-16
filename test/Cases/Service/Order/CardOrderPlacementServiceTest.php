@@ -107,7 +107,7 @@ class CardOrderPlacementServiceTest extends TestCase
         foreach ($this->merchantIds as $id) {
             MerchantBalanceLog::where('merchant_id', $id)->delete();
             MerchantBusinessSubscription::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 

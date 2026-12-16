@@ -101,7 +101,7 @@ class RechargeOrderPlacementServiceTest extends TestCase
             // 惯例。对没有这类流水的其它测试是无害的空操作。
             MerchantBalanceLog::where('merchant_id', $id)->delete();
             MerchantBusinessSubscription::where('merchant_id', $id)->delete();
-            Merchant::destroy($id);
+            Merchant::withTrashed()->whereKey($id)->forceDelete();
         }
         $this->merchantIds = [];
 

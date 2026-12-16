@@ -73,7 +73,9 @@ class AdminBootstrapService extends AbstractService
         ['code' => 'merchant.view', 'module' => 'merchant', 'name' => '商户列表查看', 'type' => 'action'],
         ['code' => 'merchant.review', 'module' => 'merchant', 'name' => '商户入驻审核', 'type' => 'action'],
         ['code' => 'merchant.balance_adjust', 'module' => 'merchant', 'name' => '商户余额手动调账', 'type' => 'action'],
-        ['code' => 'merchant.manage', 'module' => 'merchant', 'name' => '商户启用禁用/等级/限流管理', 'type' => 'action'],
+        ['code' => 'merchant.manage', 'module' => 'merchant', 'name' => '商户启用禁用/等级/限流/重置密码/删除', 'type' => 'action'],
+        ['code' => 'merchant.credit', 'module' => 'merchant', 'name' => '商户授信额度', 'type' => 'action'],
+        ['code' => 'funding.config', 'module' => 'funding', 'name' => '收款配置（收款账户、支付宝转账账户、分配商户）', 'type' => 'action'],
         ['code' => 'subscription.view', 'module' => 'subscription', 'name' => '业务线开通申请查看', 'type' => 'action'],
         ['code' => 'subscription.review', 'module' => 'subscription', 'name' => '业务线开通审核', 'type' => 'action'],
         ['code' => 'supplier.view', 'module' => 'supplier', 'name' => '供应商配置查看', 'type' => 'action'],
@@ -99,6 +101,7 @@ class AdminBootstrapService extends AbstractService
         ['code' => 'setting.view', 'module' => 'system', 'name' => '系统参数查看', 'type' => 'action'],
         ['code' => 'setting.manage', 'module' => 'system', 'name' => '系统参数修改', 'type' => 'action'],
         ['code' => 'operation_log.view', 'module' => 'system', 'name' => '操作日志查看', 'type' => 'action'],
+        ['code' => 'security_log.view', 'module' => 'system', 'name' => '登录日志查看', 'type' => 'action'],
         ['code' => 'alert.view', 'module' => 'alert', 'name' => '告警查看', 'type' => 'action'],
         ['code' => 'alert.handle', 'module' => 'alert', 'name' => '告警标记处理/忽略', 'type' => 'action'],
         ['code' => 'reconciliation.view', 'module' => 'reconciliation', 'name' => '对账差异查看', 'type' => 'action'],
@@ -133,7 +136,9 @@ class AdminBootstrapService extends AbstractService
         '财务' => [
             'remark' => '充值审核、调账、资金核对',
             'permissions' => [
-                'merchant.view', 'merchant.balance_adjust', 'recharge.view', 'recharge.manage', 'order.view', 'aftersale.view', 'rebate.view',
+                'merchant.view', 'merchant.balance_adjust', 'merchant.credit', 'recharge.view', 'recharge.manage', 'order.view', 'aftersale.view', 'rebate.view',
+                // 收款账户归财务管
+                'funding.config',
                 // 供应商余额不足、商户欠款超线这类告警是财务要盯的，但处理与否由运营决定
                 'alert.view',
                 // 对账是财务的活（requirements.md 8.3 跟财务报表放在一起），

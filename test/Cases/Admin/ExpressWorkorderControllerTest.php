@@ -66,7 +66,7 @@ class ExpressWorkorderControllerTest extends HttpTestCase
         MerchantBalanceLog::whereIn('merchant_id', $this->merchantIds ?: [0])->delete();
         Order::destroy($this->orderIds);
         Supplier::destroy($this->supplierIds);
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         $this->cleanUpAdmins();
 
         parent::tearDown();

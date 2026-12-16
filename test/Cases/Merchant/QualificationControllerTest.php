@@ -38,7 +38,7 @@ class QualificationControllerTest extends HttpTestCase
     protected function tearDown(): void
     {
         MerchantQualification::whereIn('merchant_id', $this->merchantIds)->delete();
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
         MerchantLevel::destroy($this->levelIds);
         $this->merchantIds = [];
 

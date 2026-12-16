@@ -1,6 +1,8 @@
 import { setupRouterGuards } from '@platform/shared'
 import { createRouter, createWebHistory } from 'vue-router'
 import Layout from '@/layout/index.vue'
+import { fetchMe } from '@/api/auth'
+import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
@@ -60,6 +62,12 @@ const router = createRouter({
           meta: { title: '充值申请' },
         },
         {
+          path: 'finance/payer-accounts',
+          name: 'payer-accounts',
+          component: () => import('@/views/finance/PayerAccountView.vue'),
+          meta: { title: '付款账号' },
+        },
+        {
           path: 'finance/balance-logs',
           name: 'balance-logs',
           component: () => import('@/views/finance/BalanceLogView.vue'),
@@ -96,6 +104,12 @@ const router = createRouter({
           meta: { title: '开发设置' },
         },
         {
+          path: 'security',
+          name: 'security',
+          component: () => import('@/views/SecurityView.vue'),
+          meta: { title: '账户安全' },
+        },
+        {
           path: 'api-docs',
           name: 'api-docs',
           component: () => import('@/views/ApiDocView.vue'),
@@ -110,6 +124,25 @@ const router = createRouter({
 setupRouterGuards(router, {
   appTitle: import.meta.env.VITE_APP_TITLE,
   isLoggedIn: () => useAuthStore().isLoggedIn,
+})
+
+// 平台启用了短信、还没绑定手机：先去「账户安全」绑定，其他页面进不去（后端同样会返回 403）
+router.beforeEach(async (to) => {
+  if (to.meta.public || !useAuthStore().isLoggedIn) {
+    return true
+  }
+  const account = useAccountStore()
+  if (account.me === null) {
+    try {
+      account.set(await fetchMe())
+    } catch {
+      return true
+    }
+  }
+  if (account.me?.must_bind_mobile && to.name !== 'security') {
+    return { name: 'security' }
+  }
+  return true
 })
 
 export default router

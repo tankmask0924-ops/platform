@@ -143,6 +143,7 @@ export const moduleLabels: LabelMap = {
   order: { label: '订单' },
   aftersale: { label: '售后' },
   rebate: { label: '返佣' },
+  funding: { label: '收款配置' },
   system: { label: '系统设置' },
 }
 
@@ -187,6 +188,53 @@ export const operationActionLabels: LabelMap = {
   update_role: { label: '修改角色' },
   delete_role: { label: '删除角色' },
   update_setting: { label: '修改系统参数' },
+  update_cloud_storage: { label: '修改云存储' },
+  update_sms_setting: { label: '修改短信配置' },
+  set_credit_limit: { label: '设置授信额度' },
+  reset_merchant_password: { label: '重置商户密码' },
+  delete_merchant: { label: '删除商户' },
+  create_receiving_account: { label: '新增收款账户' },
+  update_receiving_account: { label: '修改收款账户' },
+  enable_receiving_account: { label: '启用收款账户' },
+  disable_receiving_account: { label: '停用收款账户' },
+  assign_receiving_account: { label: '收款账户分配商户' },
+  assign_merchant_receiving_accounts: { label: '商户收款配置' },
+  approve_payer_account: { label: '付款账号审核通过' },
+  reject_payer_account: { label: '付款账号驳回' },
+  create_alipay_account: { label: '新增支付宝账户' },
+  update_alipay_account: { label: '修改支付宝账户' },
+  enable_alipay_account: { label: '启用支付宝账户' },
+  disable_alipay_account: { label: '停用支付宝账户' },
+  bind_merchant_alipay_account: { label: '指定商户支付宝账户' },
+  confirm_online_payment: { label: '支付宝转账确认入账' },
+}
+
+/** 登录日志：哪一端 */
+export const securityPortalLabels: LabelMap = {
+  admin: { label: '管理后台' },
+  merchant: { label: '商户后台' },
+}
+
+/** 登录日志事件：App\Model\SecurityLog::EVENT_* */
+export const securityEventLabels: LabelMap = {
+  login_success: { label: '登录成功', type: 'success' },
+  login_failed: { label: '登录失败', type: 'danger' },
+  login_sms_sent: { label: '发送登录验证码', type: 'info' },
+  change_password: { label: '修改密码', type: 'warning' },
+  reset_password: { label: '找回密码', type: 'warning' },
+  reset_secret: { label: '重置 AppSecret', type: 'warning' },
+  update_ip_whitelist: { label: '修改 IP 白名单', type: 'warning' },
+  bind_mobile: { label: '绑定手机', type: 'warning' },
+  set_sms_login: { label: '开关登录短信验证', type: 'warning' },
+}
+
+/** 登录失败原因：App\Model\SecurityLog::REASON_* */
+export const securityReasonLabels: LabelMap = {
+  unknown_user: { label: '账号不存在' },
+  wrong_password: { label: '密码错误' },
+  disabled: { label: '账号已禁用' },
+  sms_code: { label: '验证码错误' },
+  no_mobile: { label: '没有设置手机号' },
 }
 
 /** 告警类型：App\Model\Alert::TYPES（requirements.md 8.3） */

@@ -30,7 +30,7 @@ class ApiDocControllerTest extends HttpTestCase
 
     protected function tearDown(): void
     {
-        Merchant::destroy($this->merchantIds);
+        Merchant::withTrashed()->whereKey($this->merchantIds)->forceDelete();
 
         parent::tearDown();
     }

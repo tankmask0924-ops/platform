@@ -9,6 +9,8 @@ export interface AdminUser {
   id: number
   username: string
   real_name: string
+  /** 手机号：平台启用短信后，登录验证码发到这里；没有手机号的管理员登不上 */
+  mobile: string | null
   role_id: number
   role_name: string | null
   status: string
@@ -25,9 +27,9 @@ export interface RoleOption {
 export const adminUserApi = {
   list: (params: Query) => http.get<Paged<AdminUser>>('/admin/admin-users', params),
   roleOptions: () => http.get<RoleOption[]>('/admin/admin-users/role-options'),
-  create: (data: { username: string; password: string; real_name: string; role_id: number }) =>
+  create: (data: { username: string; password: string; real_name: string; mobile: string; role_id: number }) =>
     http.post<AdminUser>('/admin/admin-users', data),
-  update: (id: number, data: { real_name?: string; role_id?: number }) => http.put<AdminUser>(`/admin/admin-users/${id}`, data),
+  update: (id: number, data: { real_name?: string; mobile?: string; role_id?: number }) => http.put<AdminUser>(`/admin/admin-users/${id}`, data),
   changeStatus: (id: number, status: string) => http.post<AdminUser>(`/admin/admin-users/${id}/status`, { status }),
   resetPassword: (id: number, password: string) => http.post<Ok>(`/admin/admin-users/${id}/password`, { password }),
 }
@@ -129,4 +131,49 @@ export interface OperationLog {
 
 export const operationLogApi = {
   list: (params: Query) => http.get<Paged<OperationLog>>('/admin/operation-logs', params),
+}
+
+/** 登录日志：App\Controller\Admin\SecurityLogController */
+export interface SecurityLog {
+  id: number
+  portal: 'admin' | 'merchant'
+  event: string
+  user_id: number | null
+  username: string
+  merchant_id: number | null
+  merchant_deleted: boolean
+  ip: string | null
+  user_agent: string | null
+  detail: Record<string, unknown> | null
+  created_at: string | null
+}
+
+export const securityLogApi = {
+  list: (params: Query) => http.get<Paged<SecurityLog>>('/admin/security-logs', params),
+}
+
+/** 短信配置：App\Controller\Admin\SmsSettingController */
+export interface SmsSetting {
+  enabled: boolean
+  access_key_id: string
+  access_key_secret_set: boolean
+  sign_name: string
+  code_template: string
+  /** 启用了并且参数齐全 */
+  available: boolean
+}
+
+export interface SmsSettingForm {
+  enabled: boolean
+  access_key_id: string
+  /** 留空表示不改 */
+  access_key_secret: string
+  sign_name: string
+  code_template: string
+}
+
+export const smsSettingApi = {
+  get: () => http.get<SmsSetting>('/admin/sms-settings'),
+  update: (data: SmsSettingForm) => http.put<SmsSetting>('/admin/sms-settings', data),
+  test: (mobile: string) => http.post<{ success: boolean; message: string }>('/admin/sms-settings/test', { mobile }),
 }
