@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { type Setting, settingApi } from '@/api/system'
+import { type Setting, settingApi, siteSettingApi } from '@/api/system'
+import { useSiteStore } from '@/stores/site'
 import { usePermissionStore } from '@/stores/permission'
 
 const permission = usePermissionStore()
@@ -50,14 +51,44 @@ async function restoreDefault(row: Setting) {
   await save(row, null)
 }
 
+// ---- 基本设置：系统名称 ----
+const site = useSiteStore()
+const siteName = ref('')
+const savingSiteName = ref(false)
+
+async function saveSiteName() {
+  savingSiteName.value = true
+  try {
+    const result = await siteSettingApi.update(siteName.value.trim())
+    siteName.value = result.site_name
+    site.set(result.site_name)
+    ElMessage.success(result.site_name === '' ? '已恢复默认名称' : '已保存')
+  } finally {
+    savingSiteName.value = false
+  }
+}
+
 onMounted(async () => {
   await permission.load()
+  siteSettingApi.get().then((r) => (siteName.value = r.site_name))
   await load()
 })
 </script>
 
 <template>
-  <el-card shadow="never">
+  <el-card shadow="never" header="基本设置" class="block">
+    <el-form label-width="90px" @submit.prevent="saveSiteName">
+      <el-form-item label="系统名称">
+        <el-input v-model="siteName" maxlength="30" show-word-limit placeholder="系统管理后台" :disabled="!canManage" style="width: 320px" />
+        <el-button v-if="canManage" type="primary" class="save" native-type="submit" :loading="savingSiteName">保存</el-button>
+      </el-form-item>
+      <div class="muted hint">
+        显示在两个后台的左上角、登录页和浏览器标题上；商户后台显示为「系统名称 商户后台」。留空用默认名称。
+      </div>
+    </el-form>
+  </el-card>
+
+  <el-card shadow="never" header="系统参数">
     <p class="muted">修改后立即生效，每次修改都会记入操作日志。</p>
     <el-table v-loading="loading" :data="settings" border>
       <el-table-column label="参数" width="160">
@@ -107,6 +138,18 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.block {
+  margin-bottom: 16px;
+}
+
+.save {
+  margin-left: 12px;
+}
+
+.hint {
+  margin-left: 90px;
+}
+
 .muted {
   color: #909399;
   font-size: 12px;

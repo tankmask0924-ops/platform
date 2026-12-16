@@ -3,9 +3,10 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { resetPassword, sendResetCode } from '@/api/auth'
+import { useSiteStore } from '@/stores/site'
 
 const router = useRouter()
-const title = import.meta.env.VITE_APP_TITLE
+const site = useSiteStore()
 
 const formRef = ref<FormInstance>()
 const form = reactive({ phone: '', code: '', new_password: '', confirm: '' })
@@ -83,7 +84,7 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <div class="page">
     <el-card class="card" shadow="always">
-      <h1 class="title">{{ title }} · 找回密码</h1>
+      <h1 class="title">{{ site.name }} · 找回密码</h1>
 
       <el-result v-if="done" icon="success" title="密码已重置" sub-title="之前的登录已全部失效，请用新密码登录。">
         <template #extra>

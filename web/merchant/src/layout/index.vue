@@ -6,10 +6,11 @@ import { changePassword } from '@/api/auth'
 import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
 import { menus } from './menus'
+import { useSiteStore } from '@/stores/site'
 
 const auth = useAuthStore()
 const router = useRouter()
-const title = import.meta.env.VITE_APP_TITLE
+const site = useSiteStore()
 const passwordDialog = ref(false)
 
 function logout() {
@@ -20,6 +21,6 @@ function logout() {
 </script>
 
 <template>
-  <AppLayout :title="title" :menus="menus" :username="auth.username" @logout="logout" @change-password="passwordDialog = true" />
+  <AppLayout :title="site.name" :menus="menus" :username="auth.username" @logout="logout" @change-password="passwordDialog = true" />
   <ChangePasswordDialog v-model="passwordDialog" :submit="changePassword" @changed="auth.setToken" />
 </template>

@@ -612,6 +612,7 @@ Product\RebateCalculator` 对 `business_line = 'card'` 未经改动即可正确�
 | 告警：列表查看 / 标记处理 | 二期 | ✅ `App\Controller\Admin\AlertController` | ✅ `App\Service\Admin\AlertAdminService`（后台）/ `App\Service\Alert\AlertService`（产生） | `views/AlertListView.vue`（顶层菜单「告警」）✅ 已联调（2026-09-21） | ✅ 见下方「告警」说明 |
 | 系统设置：管理员账号 / 角色权限 / 系统参数 / 操作日志 | 一期 | ✅ `AdminUserController` / `RoleController` / `SystemSettingController` / `OperationLogController` | ✅ `AdminUserAdminService` / `RoleAdminService` / `SystemSettingAdminService` / `OperationLogAdminService` | `views/system/*` ✅ 已联调（2026-09-21，四页逐个走过，见下方说明）；菜单按 `/admin/auth/me` 返回的权限显示 | ✅ 管理员：不能禁用自己/改自己角色，只有超管能动超管账号，至少保留一个启用的超管；角色：不能改自己所在角色的权限、只能授出自己有的权限，预置运营/财务/客服（`admin:sync-permissions` 补建）；系统参数：代码里在读的 6 项，带范围校验；返佣期限可以短于争议时限（requirements.md 5.4「扣回」允许，到账后才核实未到账的从余额扣回），原先的互相限制已去掉；操作日志：`App\Aspect\AdminOperationLogAspect` 给所有挂了 `#[RequiresPermission]` 的写操作自动记日志（敏感字段打码），Service 手动记过前后对比的不重复记；管理员修改自己密码 `PUT /admin/auth/password` |
 | 系统设置：短信配置 / 管理后台短信登录 / 登录日志（2026-12-16） | 二期 | ✅ `SmsSettingController`、`AuthController`（`login/verify`、`login/resend`）、`SecurityLogController` | ✅ `SmsSettingAdminService`、`App\Service\Admin\AuthService`、`App\Service\Security\SecurityLogService`、`SecurityLogAdminService` | ✅ `views/system/SmsSettingView.vue`、登录页第二步、`views/system/SecurityLogView.vue`；管理员账号页加手机号 | ✅ 短信配置存 `system_settings` 的 `sms.aliyun`（Secret 加密、可测试发送）。启用后管理后台登录一律两步（密码对了发验证码到管理员手机，ticket + 验证码换 token），没有手机号的管理员 403，用「管理员账号」补手机号或 `admin:set-mobile` 兜底。登录日志（`security_logs`，权限 `security_log.view`）记两端登录成功 / 失败原因、改密码、找回密码，商户重置密钥 / 改 IP 白名单 / 绑定手机 / 开关登录短信验证，带 IP 和 User-Agent，写失败只记日志不影响登录；测试跑完由 `HyperfTest\SecurityLogCleanupExtension` 清掉测试账号的日志。操作日志页加了动作、操作人筛选。菜单：订单管理移到商户管理上面 |
+| 系统设置：系统名称（2026-12-16） | 二期 | ✅ `App\Controller\Admin\SiteSettingController`、`App\Controller\Merchant\SiteController` | ✅ `App\Service\Admin\SiteSettingAdminService`、`App\Service\Setting\SiteSettingService` | ✅ `views/system/SettingListView.vue` 顶部「基本设置」；两个后台的 `stores/site.ts` | ✅ 存 `system_settings` 的 `site_name`（最多 30 个字，留空删掉这行、用打包时的 `VITE_APP_TITLE`），`GET/PUT /admin/site-settings`（`setting.view` / `setting.manage`，记操作日志）。登录页也要显示，`GET /admin/site`、`GET /merchant/site` 不用登录；读取用 `#[Cacheable]` 缓存 5 分钟，保存时清掉。管理后台显示系统名称，商户后台显示「系统名称 商户后台」（左上角、登录 / 注册 / 找回密码页、浏览器标题）。测试 `test/Cases/Admin/SiteSettingControllerTest.php` |
 
 > 「价格设置」（requirements.md 5.1、8.3，2026-09-21）：新建 `pricing_rules` 表（三期表里第一张）+
 > `App\Model\PricingRule` / `App\Dao\PricingRuleDao`，规则读写和售价计算都在
@@ -1256,16 +1257,16 @@ Product\RebateCalculator` 对 `business_line = 'card'` 未经改动即可正确�
 | 供应商路由与风控 | 5 | 5 | 0 | 0 |
 | 开放 API 接口 | 15 | 15 | 0 | 0 |
 | 商户管理后台 | 20 | 20 | 0 | 0 |
-| 系统管理后台 | 23 | 23 | 0 | 0 |
+| 系统管理后台 | 24 | 24 | 0 | 0 |
 | 异步任务与定时任务 | 14 | 14 | 0 | 0 |
-| **合计** | **118** | **118** | **0** | **0** |
+| **合计** | **119** | **119** | **0** | **0** |
 
 上表"商户管理后台""系统管理后台"两行只统计后端接口。前端页面单独统计（第 7、8 节"前端页面"列）：
 
 | 前端 | 总数 | 接口已就绪（✅/🔨） | 页面已完成 | 页面待补（接口已就绪） |
 |---|---|---|---|---|
 | 商户管理后台（web/merchant） | 20 | 20 | 20 | 0 |
-| 系统管理后台（web/admin） | 23 | 23 | 23 | 0 |
+| 系统管理后台（web/admin） | 24 | 24 | 24 | 0 |
 
 > **前端进度（2026-09-18）**：已就绪接口的页面全部写完并登录联调过（两个后台逐页走过一遍）。联调时修掉的问题：
 > model-cache 用 Redis hash 存储会把 NULL 读成 ''（已改 `RedisStringHandler`）、商户提交的图片链接只接受 http(s)（防管理端 XSS）、

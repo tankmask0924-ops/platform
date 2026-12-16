@@ -10,7 +10,8 @@ declare module 'vue-router' {
 }
 
 export interface GuardOptions {
-  appTitle: string
+  /** 系统名称；后台可以改，传函数时每次切换页面重新取 */
+  appTitle: string | (() => string)
   isLoggedIn: () => boolean
   loginRouteName?: string
 }
@@ -33,6 +34,7 @@ export function setupRouterGuards(router: Router, options: GuardOptions): void {
   })
 
   router.afterEach((to) => {
-    document.title = to.meta.title ? `${to.meta.title} - ${options.appTitle}` : options.appTitle
+    const appTitle = typeof options.appTitle === 'function' ? options.appTitle() : options.appTitle
+    document.title = to.meta.title ? `${to.meta.title} - ${appTitle}` : appTitle
   })
 }

@@ -5,9 +5,10 @@ import { useRouter } from 'vue-router'
 import { register } from '@/api/auth'
 import QualificationFields from '@/components/QualificationFields.vue'
 import { emptyQualificationForm, qualificationPayload, qualificationRules } from '@/qualification'
+import { useSiteStore } from '@/stores/site'
 
 const router = useRouter()
-const title = import.meta.env.VITE_APP_TITLE
+const site = useSiteStore()
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const done = ref(false)
@@ -68,7 +69,7 @@ async function submit() {
 <template>
   <div class="register">
     <el-card class="card" shadow="always">
-      <h1 class="title">{{ title }} · 商户注册</h1>
+      <h1 class="title">{{ site.name }} · 商户注册</h1>
 
       <el-result v-if="done" icon="success" title="注册成功" sub-title="资料已提交，平台审核通过后即可生成接口密钥、开始下单。现在可以先登录查看审核状态。">
         <template #extra>

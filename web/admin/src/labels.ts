@@ -190,6 +190,7 @@ export const operationActionLabels: LabelMap = {
   update_setting: { label: '修改系统参数' },
   update_cloud_storage: { label: '修改云存储' },
   update_sms_setting: { label: '修改短信配置' },
+  update_site_name: { label: '修改系统名称' },
   set_credit_limit: { label: '设置授信额度' },
   reset_merchant_password: { label: '重置商户密码' },
   delete_merchant: { label: '删除商户' },

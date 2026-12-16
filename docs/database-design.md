@@ -1003,6 +1003,8 @@ erDiagram
 
 没有这一行时后台不能上传图片。
 
+还有一行 `site_name`（后台「系统参数」页顶部的系统名称，JSON 字符串，最多 30 个字；没有这行时两个后台用打包时的默认名称）。
+
 还有一行 `sms.aliyun`（后台「系统设置 - 短信配置」，`App\Service\Admin\SmsSettingAdminService`，2026-12-16 从 `.env` 的 `ALIYUN_SMS_*` 搬过来），value 是 JSON：`enabled`（是否启用）、`access_key_id`、`access_key_secret`（**Encryptor 加密后存储**，接口不返回）、`sign_name`、`code_template`（模板变量 `code`）。启用并且参数齐全时，管理后台登录要短信验证码，商户可以开登录短信验证，重置 AppSecret 要验证码。
 
 **不做成系统参数**（写死在代码里）：

@@ -81,6 +81,12 @@ export const settingApi = {
   update: (key: string, value: string | number | null) => http.put<Setting[]>(`/admin/settings/${key}`, { value }),
 }
 
+/** 系统名称：App\Controller\Admin\SiteSettingController，空字符串表示用默认名称 */
+export const siteSettingApi = {
+  get: () => http.get<{ site_name: string }>('/admin/site-settings'),
+  update: (siteName: string) => http.put<{ site_name: string }>('/admin/site-settings', { site_name: siteName }),
+}
+
 /** 系统设置 - 云存储：App\Controller\Admin\StorageSettingController */
 export interface StorageSetting {
   configured: boolean

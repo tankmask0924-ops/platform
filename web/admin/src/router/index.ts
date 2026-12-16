@@ -2,6 +2,7 @@ import { setupRouterGuards } from '@platform/shared'
 import { createRouter, createWebHistory } from 'vue-router'
 import Layout from '@/layout/index.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteStore } from '@/stores/site'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -220,7 +221,7 @@ const router = createRouter({
 })
 
 setupRouterGuards(router, {
-  appTitle: import.meta.env.VITE_APP_TITLE,
+  appTitle: () => useSiteStore().name,
   isLoggedIn: () => useAuthStore().isLoggedIn,
 })
 

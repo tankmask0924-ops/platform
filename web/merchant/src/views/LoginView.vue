@@ -5,12 +5,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { login, resendLoginCode, verifyLogin } from '@/api/auth'
 import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteStore } from '@/stores/site'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
-const title = import.meta.env.VITE_APP_TITLE
+const site = useSiteStore()
 // 要短信验证码时的第二步
 const sms = ref<{ ticket: string; mobile: string; codeSent: boolean } | null>(null)
 
@@ -56,7 +57,7 @@ async function finish(token: string, username: string) {
 </script>
 
 <template>
-  <LoginPanel :title="title" :loading="loading" :sms="sms" :resend="resend" @submit="onSubmit" @verify="onVerify" @back="sms = null">
+  <LoginPanel :title="site.name" :loading="loading" :sms="sms" :resend="resend" @submit="onSubmit" @verify="onVerify" @back="sms = null">
     <template #footer>
       还没有账号？<router-link :to="{ name: 'register' }">注册商户</router-link>
       <span class="sep">|</span>

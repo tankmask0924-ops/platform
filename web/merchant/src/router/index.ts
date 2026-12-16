@@ -4,6 +4,7 @@ import Layout from '@/layout/index.vue'
 import { fetchMe } from '@/api/auth'
 import { useAccountStore } from '@/stores/account'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteStore } from '@/stores/site'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -122,7 +123,7 @@ const router = createRouter({
 })
 
 setupRouterGuards(router, {
-  appTitle: import.meta.env.VITE_APP_TITLE,
+  appTitle: () => useSiteStore().name,
   isLoggedIn: () => useAuthStore().isLoggedIn,
 })
 
