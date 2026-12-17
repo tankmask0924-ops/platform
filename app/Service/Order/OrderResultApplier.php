@@ -319,12 +319,14 @@ class OrderResultApplier extends AbstractService
             ]);
         }
 
+        // 商户申请了撤单、供应商明确失败：撤单成功，失败原因写「订单已撤单」
+        $cancelled = $this->orderDao->cancelStatus((int) $order->id) === Order::CANCEL_CANCELLING;
         $finished = $this->finish($order, [
             'status' => 'failed',
             'supplier_id' => $supplierId,
-            'fail_reason' => ErrorCode::OrderFailed->message(),
+            'fail_reason' => $cancelled ? ErrorCode::OrderCancelled->message() : ErrorCode::OrderFailed->message(),
             'finished_at' => date('Y-m-d H:i:s'),
-        ]);
+        ] + ($cancelled ? ['cancel_status' => Order::CANCEL_CANCELLED] : []));
         if (! $finished) {
             return;
         }

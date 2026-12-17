@@ -37,6 +37,8 @@ use Hyperf\ModelCache\CacheableInterface;
  * @property string $available_balance
  * @property string $frozen_balance
  * @property string $credit_limit
+ * @property string $consumed_total
+ * @property null|Carbon $consumed_until
  * @property null|Carbon $debt_since
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -65,6 +67,8 @@ class Merchant extends Model implements CacheableInterface
         'available_balance',
         'frozen_balance',
         'credit_limit',
+        'consumed_total',
+        'consumed_until',
         'debt_since',
     ];
 
@@ -72,5 +76,6 @@ class Merchant extends Model implements CacheableInterface
         'ip_whitelist' => 'array',
         'sms_login_enabled' => 'boolean',
         'alipay_account_id' => 'integer',
+        'consumed_until' => 'date',
     ];
 }

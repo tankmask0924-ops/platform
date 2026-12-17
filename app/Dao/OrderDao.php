@@ -483,6 +483,92 @@ class OrderDao extends AbstractDao
     }
 
     /**
+     * 一批商户从 $from 起每天的消费（实扣减去已退款，按下单日期），给商户列表的今日 / 累计消费用。
+     *
+     * @param list<int> $merchantIds
+     * @return list<array{merchant_id: int, day: string, amount: string}>
+     */
+    public function merchantDailyConsumption(array $merchantIds, string $from): array
+    {
+        if ($merchantIds === []) {
+            return [];
+        }
+
+        return $this->newQuery()
+            ->whereIn('merchant_id', $merchantIds)
+            ->where('created_at', '>=', $from)
+            ->selectRaw('merchant_id, DATE(created_at) as day, COALESCE(SUM(COALESCE(deducted_amount, 0) - refunded_amount), 0) as amount')
+            ->groupBy('merchant_id', 'day')
+            ->get()
+            ->map(static fn ($row) => ['merchant_id' => (int) $row->merchant_id, 'day' => (string) $row->day, 'amount' => (string) $row->amount])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 某商户 [$from, $until) 期间的消费合计（实扣减去已退款），$from 为 null 表示从头算。
+     */
+    public function merchantConsumption(int $merchantId, ?string $from, string $until): string
+    {
+        $query = $this->newQuery()->where('merchant_id', $merchantId)->where('created_at', '<', $until);
+        if ($from !== null) {
+            $query->where('created_at', '>=', $from);
+        }
+
+        return bcadd((string) $query->selectRaw('COALESCE(SUM(COALESCE(deducted_amount, 0) - refunded_amount), 0) as amount')->value('amount'), '0', 2);
+    }
+
+    /**
+     * 某商户 [$from, $until) 期间最早一笔还没出结果（处理中、异常）的订单是哪天下的，没有返回 null。
+     */
+    public function earliestUnfinishedDate(int $merchantId, string $from, string $until): ?string
+    {
+        $value = $this->newQuery()
+            ->where('merchant_id', $merchantId)
+            ->whereIn('status', [Order::STATUS_PROCESSING, Order::STATUS_ABNORMAL])
+            ->where('created_at', '>=', $from . ' 00:00:00')
+            ->where('created_at', '<', $until . ' 00:00:00')
+            ->min('created_at');
+
+        return $value === null ? null : substr((string) $value, 0, 10);
+    }
+
+    /**
+     * 标成撤单中：只有处理中、还没在撤单中的才改（撤单被拒绝过的可以再撤），返回是否改到了。
+     */
+    public function markCancelling(int $orderId): bool
+    {
+        $now = date('Y-m-d H:i:s');
+
+        return $this->newQuery()
+            ->where('id', $orderId)
+            ->where('status', Order::STATUS_PROCESSING)
+            ->where(static fn ($q) => $q->whereNull('cancel_status')->orWhere('cancel_status', Order::CANCEL_REJECTED))
+            ->update(['cancel_status' => Order::CANCEL_CANCELLING, 'cancel_requested_at' => $now, 'cancel_message' => null, 'updated_at' => $now]) === 1;
+    }
+
+    /**
+     * 撤单被供应商拒绝：撤单中改成被拒绝，记下原因。
+     */
+    public function markCancelRejected(int $orderId, string $message): void
+    {
+        $this->newQuery()
+            ->where('id', $orderId)
+            ->where('cancel_status', Order::CANCEL_CANCELLING)
+            ->update(['cancel_status' => Order::CANCEL_REJECTED, 'cancel_message' => mb_substr($message, 0, 255), 'updated_at' => date('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * 直接读库拿订单当前的撤单状态（路由、结果处理时用，内存里的订单可能是撤单前读的）。
+     */
+    public function cancelStatus(int $orderId): ?string
+    {
+        $value = $this->newQuery()->where('id', $orderId)->value('cancel_status');
+
+        return $value === null ? null : (string) $value;
+    }
+
+    /**
      * 话费时效统计的公共部分：话费订单、下单时间在区间内、可选限定商户，按维度分组（分组表达式选成 `g`）。
      * 商品和运营商从下单时的商品明细取（`order_recharges.product_id` → `products`）。
      */
@@ -554,6 +640,13 @@ class OrderDao extends AbstractDao
             is_array($filters[$column])
                 ? $query->whereIn($column, $filters[$column])
                 : $query->where($column, $filters[$column]);
+        }
+        if (isset($filters['mobile'])) {
+            // 话费 / 卡券的充值账号、电影票的取票手机号（两张明细表的这两列都有索引）
+            $mobile = $filters['mobile'];
+            $query->where(static fn ($q) => $q
+                ->whereIn('id', static fn ($s) => $s->select('order_id')->from('order_recharges')->where('recharge_account', $mobile))
+                ->orWhereIn('id', static fn ($s) => $s->select('order_id')->from('order_movies')->where('mobile', $mobile)));
         }
         if (isset($filters['created_from'])) {
             $query->where('created_at', '>=', $filters['created_from']);

@@ -177,6 +177,8 @@ class OrderService extends AbstractService
             'merchant_order_no' => $order->merchant_order_no,
             'business_line' => $order->business_line,
             'status' => $order->merchantFacingStatus(),
+            // 商户申请撤单：cancelling 撤单中 / rejected 被拒绝 / cancelled 已撤单
+            'cancel_status' => $order->cancel_status,
             'sale_price' => $order->sale_price,
             'frozen_amount' => $order->frozen_amount,
             'deducted_amount' => $order->deducted_amount,

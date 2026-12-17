@@ -171,6 +171,8 @@ export interface Order {
   duration_seconds: number | null
   fail_code: number | null
   fail_reason: string | null
+  /** 申请撤单：cancelling 撤单中 / rejected 撤单被拒绝 / cancelled 已撤单 */
+  cancel_status: 'cancelling' | 'rejected' | 'cancelled' | null
 }
 
 export interface NotifyLog {
@@ -196,6 +198,9 @@ export const orderApi = {
   list: (params: Query) => http.get<Paged<Order>>('/merchant/orders', params),
   detail: (orderNo: string) => http.get<OrderDetail>(`/merchant/orders/${encodeURIComponent(orderNo)}`),
   renotify: (orderNo: string) => http.post<{ success: boolean }>(`/merchant/orders/${encodeURIComponent(orderNo)}/renotify`),
+  /** 话费申请撤单：供应商支持就去申请，不支持直接拒绝；撤单只是申请，结果以订单状态为准 */
+  cancel: (orderNo: string) =>
+    http.post<{ order_no: string; status: string; cancel_status: string }>(`/merchant/orders/${encodeURIComponent(orderNo)}/cancel`),
   export: (params: Query) => http.get<Exported<Order>>('/merchant/orders/export', params),
 }
 

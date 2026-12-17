@@ -14,7 +14,9 @@ namespace App\Service\Admin;
 
 use App\Dao\AdminOperationLogDao;
 use App\Dao\MerchantBalanceLogDao;
+use App\Dao\MerchantDao;
 use App\Dao\MerchantNotifyLogDao;
+use App\Dao\MerchantQualificationDao;
 use App\Dao\MerchantRebateDao;
 use App\Dao\OrderAttemptDao;
 use App\Dao\OrderDao;
@@ -138,6 +140,12 @@ class OrderAdminService extends AbstractService
     #[Inject]
     protected SupplierRefundAfterSuccessService $refundAfterSuccessService;
 
+    #[Inject]
+    protected MerchantDao $merchantDao;
+
+    #[Inject]
+    protected MerchantQualificationDao $merchantQualificationDao;
+
     /**
      * @param array<string, mixed> $query 原始查询参数
      * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
@@ -150,8 +158,10 @@ class OrderAdminService extends AbstractService
 
         $orders = $this->orderDao->paginateFiltered($filters, $page, $perPage);
 
+        $extras = $this->listExtras($orders->all());
+
         return [
-            'data' => $orders->map(fn (Order $order) => $this->formatOrder($order))->values()->all(),
+            'data' => $orders->map(fn (Order $order) => $this->formatOrder($order) + $extras[$order->id])->values()->all(),
             'total' => $this->orderDao->countFiltered($filters),
             'page' => $page,
             'per_page' => $perPage,
@@ -491,7 +501,7 @@ class OrderAdminService extends AbstractService
             $filters['merchant_id'] = (int) $merchantId;
         }
 
-        foreach (['order_no', 'merchant_order_no'] as $key) {
+        foreach (['order_no', 'merchant_order_no', 'mobile'] as $key) {
             $value = $query[$key] ?? null;
             if (is_string($value) && trim($value) !== '') {
                 $filters[$key] = trim($value);
@@ -511,6 +521,51 @@ class OrderAdminService extends AbstractService
         }
 
         return $filters;
+    }
+
+    /**
+     * 列表每行补的字段（整页一次查出来）：
+     * - mobile：话费 / 卡券是充值账号，电影票是取票手机号，快递是收件人手机号；
+     * - merchant_name：商户资质里的公司名称 / 姓名，没有时用手机号或邮箱，已删除的后面带「（已删除）」；
+     * - profit：只有成功订单有，售价 − 成本 + 供应商返佣 − 商户返佣（待到账、已到账的），跟财务报表同一口径。
+     *
+     * @param list<Order> $orders
+     * @return array<int, array{mobile: null|string, merchant_name: null|string, profit: null|string}>
+     */
+    private function listExtras(array $orders): array
+    {
+        $ids = array_map(static fn (Order $o) => (int) $o->id, $orders);
+        $accounts = $this->orderRechargeDao->accountsByOrderIds($ids);
+        $movies = $this->orderMovieDao->listByOrderIds($ids);
+        $expresses = $this->orderExpressDao->listByOrderIds($ids);
+        $rebates = $this->rebateDao->effectiveAmountsByOrderIds($ids);
+        $merchantIds = array_values(array_unique(array_map(static fn (Order $o) => (int) $o->merchant_id, $orders)));
+        $merchants = $this->merchantDao->findMany($merchantIds);
+        $names = $this->merchantQualificationDao->latestNames($merchantIds);
+
+        $result = [];
+        foreach ($orders as $order) {
+            $movie = $movies->get($order->id);
+            $express = $expresses->get($order->id);
+            $mobile = match ($order->business_line) {
+                'movie' => $movie?->mobile,
+                'express' => is_array($express?->receiver_info) ? ($express->receiver_info['mobile'] ?? null) : null,
+                default => $accounts[$order->id] ?? null,
+            };
+            $merchant = $merchants->get($order->merchant_id);
+            $name = $names[$order->merchant_id] ?? $merchant?->phone ?? $merchant?->email;
+            if ($name !== null && $merchant?->deleted_at !== null) {
+                $name .= '（已删除）';
+            }
+            $profit = null;
+            if ($order->status === Order::STATUS_SUCCESS && $order->cost_price !== null) {
+                $supplierRebate = (string) ($movie?->supplier_rebate ?? $express?->supplier_rebate ?? '0');
+                $profit = bcsub(bcadd(bcsub((string) $order->sale_price, (string) $order->cost_price, 2), $supplierRebate, 2), $rebates[$order->id] ?? '0', 2);
+            }
+            $result[$order->id] = ['mobile' => $mobile, 'merchant_name' => $name, 'profit' => $profit];
+        }
+
+        return $result;
     }
 
     private function findOrderOrFail(int $orderId): Order
@@ -545,6 +600,9 @@ class OrderAdminService extends AbstractService
             'supplier_id' => $order->supplier_id,
             'supplier_order_no' => $order->supplier_order_no,
             'fail_reason' => $order->fail_reason,
+            'cancel_status' => $order->cancel_status,
+            'cancel_requested_at' => $order->cancel_requested_at?->toDateTimeString(),
+            'cancel_message' => $order->cancel_message,
             'callback_url' => $order->callback_url,
             'created_at' => $order->created_at?->toDateTimeString(),
             'completed_at' => $order->completed_at?->toDateTimeString(),

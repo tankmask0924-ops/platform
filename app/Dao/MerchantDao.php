@@ -15,6 +15,7 @@ namespace App\Dao;
 use App\Model\Merchant;
 use Hyperf\Database\Model\Builder;
 use Hyperf\Database\Model\Collection;
+use Hyperf\DbConnection\Db;
 
 class MerchantDao extends AbstractDao
 {
@@ -174,6 +175,37 @@ class MerchantDao extends AbstractDao
             ->pluck('available_balance', 'id')
             ->mapWithKeys(static fn ($balance, $id) => [(int) $id => (string) $balance])
             ->all();
+    }
+
+    /**
+     * 累计消费结转用：所有商户（含已删除的，历史数据照样结转）的 id 和结转到哪天。
+     *
+     * @return list<array{id: int, consumed_until: null|string}>
+     */
+    public function consumptionCursors(): array
+    {
+        return Merchant::withTrashed()->orderBy('id')->get(['id', 'consumed_until'])
+            ->map(static fn (Merchant $m) => ['id' => (int) $m->id, 'consumed_until' => $m->consumed_until?->toDateString()])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 累计消费结转：consumed_until 还是 $from 时才加（防止重复结转），改完清掉 model-cache。
+     */
+    public function settleConsumption(int $id, ?string $from, string $until, string $amount): bool
+    {
+        $builder = Merchant::withTrashed()->where('id', $id);
+        $from === null ? $builder->whereNull('consumed_until') : $builder->where('consumed_until', $from);
+        $updated = $builder->update([
+            'consumed_total' => Db::raw('consumed_total + ' . bcadd($amount, '0', 2)),
+            'consumed_until' => $until,
+        ]) === 1;
+        if ($updated) {
+            (new Merchant())->forceFill(['id' => $id])->deleteCache();
+        }
+
+        return $updated;
     }
 
     /**

@@ -13,10 +13,14 @@ declare(strict_types=1);
 namespace App\Controller\Merchant;
 
 use App\Controller\AbstractController;
+use App\Exception\OpenApiException;
 use App\Middleware\MerchantAuthMiddleware;
 use App\Model\Merchant;
+use App\OpenApi\ErrorCode;
 use App\Service\Merchant\OrderService;
+use App\Service\Order\RechargeCancelService;
 use Hyperf\Di\Annotation\Inject;
+use Hyperf\HttpMessage\Exception\HttpException;
 use Hyperf\HttpServer\Annotation\Controller;
 use Hyperf\HttpServer\Annotation\GetMapping;
 use Hyperf\HttpServer\Annotation\Middleware;
@@ -32,6 +36,9 @@ class OrderController extends AbstractController
 {
     #[Inject]
     protected OrderService $orderService;
+
+    #[Inject]
+    protected RechargeCancelService $cancelService;
 
     #[Middleware(MerchantAuthMiddleware::class)]
     #[GetMapping(path: '')]
@@ -68,6 +75,20 @@ class OrderController extends AbstractController
         $this->orderService->renotify($this->currentMerchant(), $orderNo);
 
         return ['success' => true];
+    }
+
+    /**
+     * 话费申请撤单（规则同开放接口，见 RechargeCancelService）。
+     */
+    #[Middleware(MerchantAuthMiddleware::class)]
+    #[PostMapping(path: '{orderNo}/cancel')]
+    public function cancel(string $orderNo): array
+    {
+        try {
+            return $this->cancelService->cancelForMerchant($this->currentMerchant(), $orderNo, null);
+        } catch (OpenApiException $e) {
+            throw new HttpException($e->errorCode === ErrorCode::OrderNotFound ? 404 : 422, $e->getMessage(), 0, $e);
+        }
     }
 
     private function currentMerchant(): Merchant

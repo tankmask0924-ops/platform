@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace HyperfTest\Cases\Service\Order;
 
 use App\Dao\OrderAttemptDao;
+use App\Exception\OpenApiException;
 use App\Job\NotifyMerchantJob;
 use App\Model\Merchant;
 use App\Model\MerchantBalanceLog;
@@ -25,6 +26,7 @@ use App\Model\SupplierCircuitBreaker;
 use App\Model\SupplierGoods;
 use App\Model\SupplierProduct;
 use App\OpenApi\ErrorCode;
+use App\Service\Order\RechargeCancelService;
 use App\Service\Order\SupplierCallbackService;
 use App\Service\Order\SupplierRouter;
 use App\Supplier\DriverResult;
@@ -347,6 +349,94 @@ class SupplierRouterTest extends TestCase
         } finally {
             SupplierGoods::where('supplier_id', $supplierA->id)->delete();
         }
+    }
+
+    public function testCancelRequestedFailureFailsOrderWithoutSwitching()
+    {
+        [$merchant, $product, $supplierA, $supplierB] = $this->setUpTwoSuppliers();
+        $order = $this->createAcceptedOrder($merchant, $product, $supplierA, '8.00');
+        OrderAttempt::where('order_id', $order->id)->update(['request_snapshot' => json_encode(['external_orderno' => $order->order_no . '-1'])]);
+
+        $driverA = $this->callbackDriver($order->order_no . '-1', new DriverResult(result: UnifiedResult::DefiniteFailure, failReason: 'cancelled upstream'));
+        $driverA->shouldReceive('cancelOrder')->once()->with($order->order_no . '-1', Mockery::type('string'))->andReturn(['accepted' => true, 'message' => '']);
+        $driverB = Mockery::mock(KasushouDriver::class);
+        $driverB->shouldNotReceive('placeOrder');
+        $this->bindDrivers([$supplierA->id => $driverA, $supplierB->id => $driverB]);
+        $this->expectNotify(1);
+
+        $result = $this->getContainer()->get(RechargeCancelService::class)->cancel($order);
+        $this->assertSame(['order_no' => $order->order_no, 'merchant_order_no' => $order->merchant_order_no, 'status' => 'processing', 'cancel_status' => 'cancelling'], $result);
+        // 撤单中再撤直接返回撤单中，不再找供应商
+        $order->refresh();
+        $this->assertSame('cancelling', $this->getContainer()->get(RechargeCancelService::class)->cancel($order)['cancel_status']);
+
+        $this->handleCallback($supplierA);
+
+        $order->refresh();
+        $this->assertSame('failed', $order->status);
+        $this->assertSame(ErrorCode::OrderCancelled->message(), $order->fail_reason);
+        $this->assertSame('cancelled', $order->cancel_status);
+        $this->assertSame(1, OrderAttempt::where('order_id', $order->id)->count(), '撤单成功不换下一家');
+        $merchant->refresh();
+        $this->assertSame('100.00', $merchant->available_balance);
+        $this->assertSame('0.00', $merchant->frozen_balance);
+    }
+
+    public function testCancelRejectedBySupplierKeepsOrderProcessing()
+    {
+        [$merchant, $product, $supplierA] = $this->setUpTwoSuppliers();
+        $order = $this->createAcceptedOrder($merchant, $product, $supplierA, '8.00');
+        OrderAttempt::where('order_id', $order->id)->update(['request_snapshot' => json_encode(['external_orderno' => $order->order_no . '-1'])]);
+        $driverA = Mockery::mock(KasushouDriver::class);
+        $driverA->shouldReceive('cancelOrder')->once()->andReturn(['accepted' => false, 'message' => '订单已在充值']);
+        $this->bindDrivers([$supplierA->id => $driverA]);
+
+        try {
+            $this->getContainer()->get(RechargeCancelService::class)->cancel($order);
+            $this->fail('expected CancelRejected');
+        } catch (OpenApiException $e) {
+            $this->assertSame(ErrorCode::CancelRejected, $e->errorCode);
+            $this->assertStringContainsString('订单已在充值', $e->getMessage());
+        }
+
+        $order->refresh();
+        $this->assertSame('processing', $order->status);
+        $this->assertSame('rejected', $order->cancel_status);
+        $this->assertSame('订单已在充值', $order->cancel_message);
+    }
+
+    public function testCancelIsRefusedWhileSubmittingOrWhenGoodsHasNoCancel()
+    {
+        [$merchant, $product, $supplierA] = $this->setUpTwoSuppliers();
+        $order = $this->createAcceptedOrder($merchant, $product, $supplierA, '8.00');
+        $driverA = Mockery::mock(KasushouDriver::class);
+        $driverA->shouldNotReceive('cancelOrder');
+        $this->bindDrivers([$supplierA->id => $driverA]);
+        $service = $this->getContainer()->get(RechargeCancelService::class);
+
+        // 还没拿到供应商下单返回
+        try {
+            $service->cancel($order);
+            $this->fail('expected OrderNotCancellable');
+        } catch (OpenApiException $e) {
+            $this->assertSame(ErrorCode::OrderNotCancellable, $e->errorCode);
+            $this->assertStringContainsString('正在提交', $e->getMessage());
+        }
+
+        // 供应商商品明确不支持撤单
+        OrderAttempt::where('order_id', $order->id)->update(['request_snapshot' => json_encode(['external_orderno' => $order->order_no . '-1'])]);
+        SupplierGoods::create(['supplier_id' => $supplierA->id, 'code' => 'GOODS-A', 'cost_price' => '8.00', 'status' => 'active', 'can_back' => false]);
+        try {
+            $service->cancel($order);
+            $this->fail('expected CancelRejected');
+        } catch (OpenApiException $e) {
+            $this->assertSame(ErrorCode::CancelRejected, $e->errorCode);
+            $this->assertStringContainsString('不支持撤单', $e->getMessage());
+        } finally {
+            SupplierGoods::where('supplier_id', $supplierA->id)->delete();
+        }
+        $order->refresh();
+        $this->assertNull($order->cancel_status);
     }
 
     private function setUpTwoSuppliers(): array

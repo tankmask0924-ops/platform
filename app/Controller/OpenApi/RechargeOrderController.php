@@ -15,6 +15,7 @@ namespace App\Controller\OpenApi;
 use App\Middleware\OpenApiSignatureMiddleware;
 use App\Model\Merchant;
 use App\OpenApi\ErrorCode;
+use App\Service\Order\RechargeCancelService;
 use App\Service\Order\RechargeOrderPlacementService;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;
@@ -41,6 +42,9 @@ class RechargeOrderController extends AbstractOpenApiController
 {
     #[Inject]
     protected RechargeOrderPlacementService $placementService;
+
+    #[Inject]
+    protected RechargeCancelService $cancelService;
 
     #[PostMapping(path: 'orders/recharge')]
     public function create(): array
@@ -74,6 +78,24 @@ class RechargeOrderController extends AbstractOpenApiController
         );
 
         return $this->success($result);
+    }
+
+    /**
+     * 话费申请撤单：订单当前所在的供应商支持撤单就去申请，不支持直接拒绝（见 RechargeCancelService）。
+     * 撤单只是申请，最终结果以结果通知为准。
+     */
+    #[PostMapping(path: 'orders/recharge/cancel')]
+    public function cancel(): array
+    {
+        /** @var Merchant $merchant */
+        $merchant = $this->request->getAttribute('merchant');
+        $orderNo = $this->normalizeString($this->request->input('order_no'));
+        $merchantOrderNo = $this->normalizeString($this->request->input('merchant_order_no'));
+        if ($orderNo === null && $merchantOrderNo === null) {
+            return $this->fail(ErrorCode::InvalidParams, 'order_no 和 merchant_order_no 必须传一个');
+        }
+
+        return $this->success($this->cancelService->cancelForMerchant($merchant, $orderNo, $merchantOrderNo));
     }
 
     private function normalizeString(mixed $value): ?string

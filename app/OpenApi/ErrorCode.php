@@ -65,6 +65,7 @@ enum ErrorCode: int
     case MovieShowNotFound = 42012;
     case MovieLockExpired = 42013;
     case BusinessSuspended = 42014;
+    case CancelRejected = 42015;
 
     // 430xx 订单失败原因
     case InsufficientBalance = 43001;
@@ -72,6 +73,7 @@ enum ErrorCode: int
     case OrderFailed = 43003;
     case MoviePriceChanged = 43004;
     case MovieLockTimeout = 43005;
+    case OrderCancelled = 43006;
 
     // 490xx 通用
     case RouteNotFound = 49001;
@@ -90,6 +92,7 @@ enum ErrorCode: int
         self::OrderFailed,
         self::MoviePriceChanged,
         self::MovieLockTimeout,
+        self::OrderCancelled,
     ];
 
     public function message(): string
@@ -114,6 +117,7 @@ enum ErrorCode: int
             self::ProductUnavailable => '商品暂不可售',
             self::BusinessNotSubscribed => '未开通该业务线，请在商户后台申请开通',
             self::BusinessSuspended => '该业务线已被平台暂停，请联系平台',
+            self::CancelRejected => '撤单被拒绝，订单照常处理',
             self::ExpressChannelUnavailable => '快递渠道暂时不可用，请稍后重试',
             self::ExpressChannelNotFound => '所选快递公司当前不可用，请重新查价后下单',
             self::OrderNotCancellable => '订单当前状态不能取消',
@@ -123,6 +127,7 @@ enum ErrorCode: int
             self::InsufficientBalance => '可用余额不足',
             self::NoSupplierAvailable => '商品暂时无法供货',
             self::OrderFailed => '订单处理失败',
+            self::OrderCancelled => '订单已撤单',
             self::MoviePriceChanged => '场次价格已变动，请 2~3 分钟后重新查询场次再锁座',
             self::MovieLockTimeout => '锁座超时未确认出票，座位已释放',
             self::RouteNotFound => '接口不存在',

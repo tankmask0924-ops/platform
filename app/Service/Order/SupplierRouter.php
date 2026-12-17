@@ -260,7 +260,8 @@ class SupplierRouter extends AbstractService
     {
         $context = $this->loadRoutingContext($order);
 
-        if ($context !== null && $this->withinSwitchWindow($order)) {
+        // 商户申请了撤单：供应商明确失败就是撤住了，直接失败退款，不换下一家（OrderResultApplier 写「订单已撤单」）
+        if ($context !== null && $this->withinSwitchWindow($order) && ! $this->isCancelling($order)) {
             [$product, $rechargeAccount] = $context;
             $outcome = $this->attemptRemaining($order, $product, $rechargeAccount);
 
@@ -298,6 +299,14 @@ class SupplierRouter extends AbstractService
         return $product === null || $product->card_type !== 'direct';
     }
 
+    /**
+     * 商户是不是申请了撤单、还在撤单中（直接读库：内存里的订单可能是申请撤单之前读的）。
+     */
+    public function isCancelling(Order $order): bool
+    {
+        return $this->orderDao->cancelStatus((int) $order->id) === Order::CANCEL_CANCELLING;
+    }
+
     public function switchDurationMinutes(): int
     {
         $value = $this->systemSettingDao->getValue(self::SWITCH_DURATION_SETTING_KEY, self::DEFAULT_SWITCH_DURATION_MINUTES);
@@ -327,7 +336,7 @@ class SupplierRouter extends AbstractService
 
         $last = null;
         foreach ($this->eligibleCandidates($product, $triedSupplierIds) as [$mapping, $supplier]) {
-            if ($last !== null && ! $this->withinSwitchWindow($order)) {
+            if ($last !== null && (! $this->withinSwitchWindow($order) || $this->isCancelling($order))) {
                 break;
             }
 

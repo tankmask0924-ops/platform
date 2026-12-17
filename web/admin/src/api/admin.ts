@@ -22,6 +22,9 @@ export interface Merchant {
   spendable_balance?: string
   app_key_generated?: boolean
   sms_login_enabled?: boolean
+  /** 今日消费、累计消费（实扣减去已退款，按下单日期），列表才有 */
+  today_consumed?: string
+  total_consumed?: string
   created_at: string | null
 }
 
@@ -644,6 +647,14 @@ export interface Order {
   finished_at: string | null
   /** 下单到完成的秒数，只有成功订单有 */
   duration_seconds: number | null
+  /** 商户申请撤单：cancelling 撤单中 / rejected 撤单被拒绝 / cancelled 已撤单 */
+  cancel_status: 'cancelling' | 'rejected' | 'cancelled' | null
+  /** 以下只有列表有：话费 / 卡券的充值账号、电影票取票手机号、快递收件人手机号 */
+  mobile?: string | null
+  /** 商户资质名称（没有时是手机号或邮箱） */
+  merchant_name?: string | null
+  /** 利润（只有成功订单有）：售价 − 成本 + 供应商返佣 − 商户返佣 */
+  profit?: string | null
 }
 
 export interface OrderDetail extends Order {

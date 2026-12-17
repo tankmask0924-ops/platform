@@ -298,6 +298,8 @@ erDiagram
 | available_balance | decimal(10,2) | 是 | 可用余额，默认 0；有授信时最低可以到负的授信额度 |
 | frozen_balance | decimal(10,2) | 是 | 冻结余额，默认 0 |
 | credit_limit | decimal(10,2) | 是 | 授信额度，默认 0。可用额度 = 可用余额 + 授信额度 |
+| consumed_total | decimal(14,2) | 是 | `consumed_until` 之前的累计消费（实扣减去退款），每天凌晨结转，默认 0 |
+| consumed_until | date | 否 | 累计消费结转到哪天之前（不含）；商户列表显示时再加上这天之后的实时数 |
 | debt_since | datetime | 否 | 可用余额变为负数的起始时间；恢复后清空。暂停下单看的是可用额度是否为负 |
 | deleted_at | datetime | 否 | 软删除时间 |
 | alive | tinyint | — | 生成列 `IF(deleted_at IS NULL, 1, NULL)`，只用于唯一索引，不写 |
@@ -672,6 +674,9 @@ erDiagram
 | refunded_amount | decimal(10,2) | 是 | 已退款金额，默认 0 |
 | callback_url | varchar(255) | 是 | 商户下单时传入的回调地址 |
 | fail_reason | varchar(255) | 否 | 失败原因（平台统一文案，不透传供应商原始信息） |
+| cancel_status | varchar(16) | 否 | 商户申请撤单（话费）：`cancelling` 撤单中 / `rejected` 被拒绝 / `cancelled` 已撤单（订单失败）。撤单中时供应商明确失败不再换下一家 |
+| cancel_requested_at | datetime | 否 | 最近一次申请撤单的时间 |
+| cancel_message | varchar(255) | 否 | 撤单被拒绝的原因（供应商给的） |
 | completed_at | datetime | 否 | **订单完成时间**（返佣起算点），见 [7.5](requirements.md#75-订单完成时间) |
 | finished_at | datetime | 否 | 订单进入终态（成功/失败/取消/已退款）的时间 |
 | created_at / updated_at | datetime | 是 | |

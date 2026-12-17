@@ -223,6 +223,25 @@ const endpoints: Endpoint[] = [
     notes: placeNotes,
   },
   {
+    title: '话费申请撤单',
+    method: 'POST',
+    path: '/orders/recharge/cancel',
+    desc: '申请撤掉一笔还没出结果的话费订单：当前充值通道支持撤单就提交申请，不支持直接拒绝。',
+    params: orderIdentParams,
+    response: [
+      { name: 'order_no', type: 'string', desc: '平台订单号' },
+      { name: 'merchant_order_no', type: 'string', desc: '你的订单号' },
+      { name: 'status', type: 'string', desc: '订单状态，申请成功时仍是 processing' },
+      { name: 'cancel_status', type: 'string', desc: 'cancelling：已向充值通道申请撤单，等结果' },
+    ],
+    example: { order_no: 'R20261217103000123456', merchant_order_no: 'M20261217001', status: 'processing', cancel_status: 'cancelling' },
+    notes: [
+      '撤单只是申请，不一定撤得住：撤住了订单变成 failed（fail_code = 43006，订单已撤单），冻结的钱全额退回；没撤住照常 success。请以回调为准。',
+      '订单已出结果、正在人工处理或正在提交时返回 42010；当前充值通道不支持撤单或拒绝撤单时返回 42015，订单照常处理。',
+      '撤单中再撤直接返回 cancelling；被拒绝后可以再申请。只有话费订单能撤。',
+    ],
+  },
+  {
     title: '卡券下单',
     method: 'POST',
     path: '/orders/card',

@@ -186,6 +186,22 @@ class MerchantRebateDao extends AbstractDao
     }
 
     /**
+     * 一批订单还有效（待到账、已到账）的商户返佣金额，按订单 id 作键。作废、扣回的不算。
+     *
+     * @param list<int> $orderIds
+     * @return array<int, string>
+     */
+    public function effectiveAmountsByOrderIds(array $orderIds): array
+    {
+        return $orderIds === [] ? [] : $this->newQuery()
+            ->whereIn('order_id', $orderIds)
+            ->whereIn('status', ['pending', 'settled'])
+            ->pluck('amount', 'order_id')
+            ->map(static fn ($v) => (string) $v)
+            ->all();
+    }
+
+    /**
      * @param array<string, mixed> $filters
      */
     private function filterQuery(array $filters): Builder

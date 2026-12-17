@@ -50,4 +50,13 @@ class OrderMovieDao extends AbstractDao
             ->limit($limit)
             ->get();
     }
+
+    /**
+     * @param list<int> $orderIds
+     * @return Collection<int, OrderMovie> 按订单 id 作键
+     */
+    public function listByOrderIds(array $orderIds): Collection
+    {
+        return $this->newQuery()->whereIn('order_id', $orderIds)->get()->keyBy('order_id');
+    }
 }

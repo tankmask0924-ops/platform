@@ -163,7 +163,7 @@ onMounted(async () => {
 
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column label="名称" min-width="120" show-overflow-tooltip>
+      <el-table-column label="商户名称" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="ellipsis">{{ row.name ?? '-' }}</div>
           <div class="muted">{{ labelOf(merchantTypeLabels, row.type) }}</div>
@@ -189,6 +189,12 @@ onMounted(async () => {
           </template>
           <span v-else class="muted">-</span>
         </template>
+      </el-table-column>
+      <el-table-column label="今日消费" width="110" align="right">
+        <template #default="{ row }">{{ money(row.today_consumed) }}</template>
+      </el-table-column>
+      <el-table-column label="累计消费" width="130" align="right">
+        <template #default="{ row }">{{ money(row.total_consumed) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }"><StatusTag :map="merchantStatusLabels" :value="row.status" /></template>

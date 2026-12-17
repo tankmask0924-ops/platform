@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace App\Dao;
 
 use App\Model\OrderExpress;
+use Hyperf\Database\Model\Collection;
 
 class OrderExpressDao extends AbstractDao
 {
@@ -52,5 +53,14 @@ class OrderExpressDao extends AbstractDao
             ->pluck('order_expresses.order_id')
             ->map(static fn ($id) => (int) $id)
             ->all();
+    }
+
+    /**
+     * @param list<int> $orderIds
+     * @return Collection<int, OrderExpress> 按订单 id 作键
+     */
+    public function listByOrderIds(array $orderIds): Collection
+    {
+        return $this->newQuery()->whereIn('order_id', $orderIds)->get()->keyBy('order_id');
     }
 }

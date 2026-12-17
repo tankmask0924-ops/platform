@@ -31,6 +31,7 @@ use App\Model\MerchantQualification;
 use App\Service\AbstractService;
 use App\Service\Merchant\BalanceLogService;
 use App\Service\Merchant\BalanceService;
+use App\Service\Merchant\ConsumptionService;
 use App\Service\Merchant\RateLimitSettingService;
 use App\Service\Merchant\SubscriptionService;
 use Carbon\Carbon;
@@ -121,6 +122,9 @@ class MerchantAdminService extends AbstractService
     #[Inject]
     protected AftersaleDisputeDao $disputeDao;
 
+    #[Inject]
+    protected ConsumptionService $consumptionService;
+
     /**
      * 商户列表，可按关键字（ID、手机号、邮箱、资质里的公司名称 / 姓名）和状态筛。已删除的商户不显示。
      *
@@ -142,6 +146,7 @@ class MerchantAdminService extends AbstractService
 
         $merchants = $this->merchantDao->paginate($page, $perPage, $filters);
         $names = $this->merchantQualificationDao->latestNames($merchants->pluck('id')->map(static fn ($id) => (int) $id)->all());
+        $consumption = $this->consumptionService->totals($merchants->all());
 
         $data = $merchants->map(fn (Merchant $merchant) => [
             'id' => $merchant->id,
@@ -157,6 +162,9 @@ class MerchantAdminService extends AbstractService
             'spendable_balance' => $this->balanceService->spendable($merchant),
             'app_key_generated' => $merchant->app_key !== null,
             'sms_login_enabled' => (bool) $merchant->sms_login_enabled,
+            // 消费 = 实扣减去已退款（按下单日期），见 ConsumptionService
+            'today_consumed' => $consumption[$merchant->id]['today_consumed'] ?? '0.00',
+            'total_consumed' => $consumption[$merchant->id]['total_consumed'] ?? '0.00',
             'created_at' => $merchant->created_at?->toDateTimeString(),
         ])->values()->all();
 

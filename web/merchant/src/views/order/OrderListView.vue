@@ -115,6 +115,24 @@ async function renotify() {
   }
 }
 
+// 话费处理中的订单可以申请撤单；已经在撤单中的不再显示按钮
+const canCancel = (order: Order) => order.business_line === 'recharge' && order.status === 'processing' && order.cancel_status !== 'cancelling'
+
+async function cancelOrder(order: Order) {
+  try {
+    await ElMessageBox.confirm(
+      `申请撤销订单 ${order.order_no}？撤单只是向充值通道申请，不一定撤得住：撤住了订单失败并退款，没撤住照常充值成功，请以订单最终状态为准。`,
+      '申请撤单',
+      { type: 'warning', confirmButtonText: '申请撤单' },
+    )
+  } catch {
+    return
+  }
+  await orderApi.cancel(order.order_no)
+  ElMessage.success('已申请撤单，请等待订单结果')
+  await list.load()
+}
+
 const canNotify = (status: string) => ['success', 'failed', 'cancelled', 'refunded'].includes(status)
 const canDispute = (order: Order) => order.status === 'success' && ['recharge', 'card'].includes(order.business_line)
 
@@ -185,7 +203,11 @@ onMounted(async () => {
         <template #default="{ row }">{{ labelOf(businessLineLabels, row.business_line) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="90">
-        <template #default="{ row }"><StatusTag :map="merchantOrderStatusLabels" :value="row.status" /></template>
+        <template #default="{ row }">
+          <StatusTag :map="merchantOrderStatusLabels" :value="row.status" />
+          <div v-if="row.status === 'processing' && row.cancel_status === 'cancelling'" class="cancel-hint">撤单中</div>
+          <div v-else-if="row.status === 'processing' && row.cancel_status === 'rejected'" class="cancel-hint">撤单被拒绝</div>
+        </template>
       </el-table-column>
       <el-table-column label="售价" width="110" align="right">
         <template #default="{ row }">{{ money(row.sale_price) }}</template>
@@ -204,6 +226,7 @@ onMounted(async () => {
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row.order_no)">详情</el-button>
           <el-button v-if="canDispute(row as Order)" link type="warning" @click="submitDispute(row as Order)">申请售后</el-button>
+          <el-button v-if="canCancel(row as Order)" link type="danger" @click="cancelOrder(row as Order)">撤单</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -282,6 +305,12 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.cancel-hint {
+  margin-top: 2px;
+  color: #e6a23c;
+  font-size: 12px;
+}
+
 .pagination {
   justify-content: flex-end;
   margin-top: 16px;

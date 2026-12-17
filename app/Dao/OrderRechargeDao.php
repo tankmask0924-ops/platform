@@ -27,4 +27,15 @@ class OrderRechargeDao extends AbstractDao
     {
         return $this->newQuery()->where('order_id', $orderId)->first();
     }
+
+    /**
+     * 一批订单的充值账号（话费是手机号），按订单 id 作键。
+     *
+     * @param list<int> $orderIds
+     * @return array<int, null|string>
+     */
+    public function accountsByOrderIds(array $orderIds): array
+    {
+        return $orderIds === [] ? [] : $this->newQuery()->whereIn('order_id', $orderIds)->pluck('recharge_account', 'order_id')->all();
+    }
 }

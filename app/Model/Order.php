@@ -30,6 +30,9 @@ use Carbon\Carbon;
  * @property string $refunded_amount
  * @property string $callback_url
  * @property null|string $fail_reason
+ * @property null|string $cancel_status
+ * @property null|Carbon $cancel_requested_at
+ * @property null|string $cancel_message
  * @property null|Carbon $completed_at
  * @property null|Carbon $finished_at
  * @property Carbon $created_at
@@ -52,6 +55,15 @@ class Order extends Model
      */
     public const STATUS_ABNORMAL = 'abnormal';
 
+    /** 商户申请撤单：已向供应商申请，等结果（订单仍是 processing） */
+    public const CANCEL_CANCELLING = 'cancelling';
+
+    /** 供应商拒绝撤单，订单照常处理；可以再申请 */
+    public const CANCEL_REJECTED = 'rejected';
+
+    /** 撤单成功，订单失败退款 */
+    public const CANCEL_CANCELLED = 'cancelled';
+
     protected ?string $table = 'orders';
 
     protected array $fillable = [
@@ -69,6 +81,9 @@ class Order extends Model
         'refunded_amount',
         'callback_url',
         'fail_reason',
+        'cancel_status',
+        'cancel_requested_at',
+        'cancel_message',
         'completed_at',
         'finished_at',
     ];
@@ -81,6 +96,7 @@ class Order extends Model
     protected array $dates = [
         'completed_at',
         'finished_at',
+        'cancel_requested_at',
     ];
 
     /**
